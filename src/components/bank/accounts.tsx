@@ -1,0 +1,144 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
+import { Eye, EyeOff, Landmark, Plus, Upload } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { formatINR } from "@/lib/money";
+import { apiFetch } from "@/lib/client";
+import { todayISO } from "@/lib/status";
+import { Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Field, Input, Select, Stagger, staggerItem, useToast } from "../ui";
+import { fmtDate } from "../accounts/accounts-view";
+import { BankCalendar } from "./bank-calendar";
+
+type Bank = { id: string; bankName: string; holderName: string; nickname: string; masked: string; ifsc: string; branch: string; accountType: string; currency: string; openingBalance: string; openingBalanceDate: string; totalCredits: string; totalDebits: string; balance: string; unreconciled: number; txnCount: number; lastTxnDate: string | null; lastStatementAt: string | null };
+type Stmt = { id: string; bankAccountId: string; fileName: string; status: string; periodFrom: string | null; periodTo: string | null; importedCount: number; duplicateCount: number; reviewCount: number; failedCount: number; detectedCount: number; importedAt: string | null; validation: { ok?: boolean; checks?: { label: string; ok: boolean; detail: string }[] } | null };
+
+export function BankAccounts({ banks, statements, canWrite }: { banks: Bank[]; statements: Stmt[]; canWrite: boolean }) {
+  if (!banks.length)
+    return <Card><EmptyState icon={Landmark} title="No bank accounts yet" body="Add the accounts you receive and pay from. Statements, balances and reconciliation are tracked per account." action={canWrite && <ButtonLink href="/bank?tab=add" variant="primary"><Plus className="size-4" /> Add bank account</ButtonLink>} /></Card>;
+  return (
+    <div className="space-y-5">
+      <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <Stagger className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
+          {banks.map((b) => <motion.div key={b.id} variants={staggerItem}><BankCard b={b} canWrite={canWrite} /></motion.div>)}
+        </Stagger>
+        <BankCalendar compact banks={banks.map((b) => ({ id: b.id, label: `${b.nickname} ${b.masked}` }))} />
+      </div>
+      <Card>
+        <CardHeader title="Imported statements" description="Statement-level duplicates are blocked; overlapping periods only add new transactions." />
+        {statements.length === 0 ? <div className="px-5 pb-5 text-[13px] text-muted">No statements imported yet.</div> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="border-y border-line bg-canvas text-left text-[11.5px] text-muted"><tr><th className="px-5 py-2 font-medium">File</th><th className="px-3 py-2 font-medium">Account</th><th className="px-3 py-2 font-medium">Period</th><th className="px-3 py-2 text-right font-medium">Detected</th><th className="px-3 py-2 text-right font-medium">Imported</th><th className="px-3 py-2 text-right font-medium">Duplicates</th><th className="px-3 py-2 text-right font-medium">Review / failed</th><th className="px-3 py-2 font-medium">Balance check</th><th className="px-5 py-2 font-medium">Status</th></tr></thead>
+              <tbody className="divide-y divide-line-soft">
+                {statements.map((s) => (
+                  <tr key={s.id}>
+                    <td className="max-w-[220px] truncate px-5 py-2.5 font-medium">{s.fileName}</td>
+                    <td className="px-3 py-2.5">{banks.find((b) => b.id === s.bankAccountId)?.nickname ?? "—"}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{s.periodFrom ? `${fmtDate(s.periodFrom)} – ${fmtDate(s.periodTo)}` : "—"}</td>
+                    <td className="tnum px-3 py-2.5 text-right">{s.detectedCount}</td>
+                    <td className="tnum px-3 py-2.5 text-right">{s.importedCount}</td>
+                    <td className="tnum px-3 py-2.5 text-right">{s.duplicateCount}</td>
+                    <td className="tnum px-3 py-2.5 text-right">{s.reviewCount} / {s.failedCount}</td>
+                    <td className="px-3 py-2.5">{s.validation?.checks?.length ? (s.validation.checks.every((c) => c.ok) ? <Badge tone="success">Balanced</Badge> : <Badge tone="danger" >Mismatch</Badge>) : <span className="text-faint">—</span>}</td>
+                    <td className="px-5 py-2.5"><Badge tone={s.status === "imported" ? "success" : s.status === "preview" ? "info" : "neutral"}>{s.status === "preview" ? "Awaiting import" : s.status[0].toUpperCase() + s.status.slice(1)}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function BankCard({ b, canWrite }: { b: Bank; canWrite: boolean }) {
+  const toast = useToast();
+  const [full, setFull] = React.useState<string | null>(null);
+  const reveal = async () => {
+    if (full) return setFull(null);
+    try { const r = await apiFetch<{ accountNumber: string }>(`/api/bank/accounts?reveal=${b.id}`); setFull(r.accountNumber); setTimeout(() => setFull(null), 20000); }
+    catch (e) { toast({ tone: "error", title: "Not allowed", body: (e as Error).message }); }
+  };
+  return (
+    <Card className="group p-4 transition-shadow hover:shadow-[var(--shadow-pop)]">
+      <div className="flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <div className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand"><Landmark className="size-4" /></div>
+          <div>
+            <div className="text-[14px] font-semibold">{b.nickname}</div>
+            <div className="text-[12px] text-muted">{b.bankName} · {b.accountType.replace("_", " ")}</div>
+          </div>
+        </div>
+        {b.unreconciled > 0 ? <Link href={`/bank?tab=reconciliation&bank=${b.id}`}><Badge tone="warn">{b.unreconciled} to reconcile</Badge></Link> : b.txnCount > 0 ? <span title="Every transaction in this account is matched to an invoice, payment, charge or transfer, so the bank and your books agree."><Badge tone="success">All reconciled</Badge></span> : null}
+      </div>
+      <div className="mt-3 flex items-center gap-2 font-mono text-[12.5px] text-ink-2">
+        {full ?? b.masked}
+        {canWrite && <button onClick={reveal} className="text-faint hover:text-ink" aria-label={full ? "Hide account number" : "Show full account number"}>{full ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}</button>}
+        <span className="ml-auto font-sans text-[12px] text-muted">IFSC {b.ifsc}</span>
+      </div>
+      <div className="mt-3 text-[12px] text-muted">Current balance</div>
+      <div className={cn("tnum text-[21px] font-semibold tracking-tight", Number(b.balance) < 0 && "text-overdue")}>{formatINR(b.balance)}</div>
+      <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-line pt-2.5 text-[12px]">
+        <div><div className="text-muted">Credits</div><div className="tnum font-medium text-paid">{formatINR(b.totalCredits)}</div></div>
+        <div><div className="text-muted">Debits</div><div className="tnum font-medium text-danger">{formatINR(b.totalDebits)}</div></div>
+        <div><div className="text-muted">Opening</div><div className="tnum">{formatINR(b.openingBalance)}</div><div className="text-[11px] text-faint">on {fmtDate(b.openingBalanceDate)}</div></div>
+        <div><div className="text-muted">Last statement</div><div>{b.lastStatementAt ? new Date(b.lastStatementAt).toLocaleDateString("en-IN") : "None"}</div></div>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <ButtonLink href={`/bank?tab=transactions&bank=${b.id}`} className="h-8 flex-1 justify-center text-[13px]">Transactions</ButtonLink>
+        {canWrite && <ButtonLink href={`/bank?tab=upload&bank=${b.id}`} className="h-8 flex-1 justify-center text-[13px]"><Upload className="size-4" /> Statement</ButtonLink>}
+      </div>
+    </Card>
+  );
+}
+
+export function AddBankForm({ banks }: { banks: string[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [f, setF] = React.useState({ bankName: banks[0], customBank: "", holderName: "", nickname: "", accountNumber: "", confirm: "", ifsc: "", branch: "", accountType: "current", currency: "INR", openingBalance: "0", openingBalanceDate: todayISO() });
+  const [err, setErr] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const custom = f.bankName.startsWith("Other");
+  const mismatch = f.confirm && f.confirm !== f.accountNumber;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mismatch) return setErr("Account numbers do not match");
+    setBusy(true);
+    setErr(null);
+    try {
+      await apiFetch("/api/bank/accounts", { method: "POST", json: { ...f, bankName: custom ? f.customBank : f.bankName, nickname: f.nickname || `${custom ? f.customBank : f.bankName} ${f.accountNumber.slice(-4)}` } });
+      toast({ tone: "success", title: "Bank account added", body: "An opening balance entry was posted to the ledger." });
+      router.push("/bank");
+      router.refresh();
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  return (
+    <form onSubmit={save}>
+      <Card className="max-w-3xl p-6">
+        <div className="mb-5 rounded-lg bg-canvas px-4 py-3 text-[12.5px] text-muted">FinLedger never asks for net-banking usernames, passwords, PINs or OTPs. Transactions come only from statements you upload. Account numbers are encrypted and shown masked.</div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Bank" required><Select value={f.bankName} onChange={set("bankName")}>{banks.map((b) => <option key={b}>{b}</option>)}</Select></Field>
+          {custom ? <Field label="Bank name" required><Input value={f.customBank} onChange={set("customBank")} required /></Field> : <Field label="Branch"><Input value={f.branch} onChange={set("branch")} /></Field>}
+          <Field label="Account holder name" required><Input value={f.holderName} onChange={set("holderName")} required /></Field>
+          <Field label="Nickname" hint="Shown across the app, e.g. “HDFC Current”"><Input value={f.nickname} onChange={set("nickname")} /></Field>
+          <Field label="Account number" required><Input value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value.replace(/\D/g, "") })} inputMode="numeric" autoComplete="off" required /></Field>
+          <Field label="Confirm account number" required error={mismatch ? "Does not match" : null}><Input value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value.replace(/\D/g, "") })} inputMode="numeric" autoComplete="off" onPaste={(e) => e.preventDefault()} required /></Field>
+          <Field label="IFSC code" required><Input value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value.toUpperCase() })} maxLength={11} required className="uppercase" /></Field>
+          {custom && <Field label="Branch"><Input value={f.branch} onChange={set("branch")} /></Field>}
+          <Field label="Account type"><Select value={f.accountType} onChange={set("accountType")}><option value="current">Current</option><option value="savings">Savings</option><option value="overdraft">Overdraft</option><option value="cash_credit">Cash credit</option><option value="other">Other</option></Select></Field>
+          <Field label="Currency"><Input value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} maxLength={3} /></Field>
+          <Field label="Opening balance" hint="Negative for overdraft"><Input value={f.openingBalance} onChange={set("openingBalance")} inputMode="decimal" /></Field>
+          <Field label="Opening balance date"><Input type="date" value={f.openingBalanceDate} onChange={set("openingBalanceDate")} /></Field>
+        </div>
+        {err && <div className="mt-4 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+        <div className="mt-6 flex justify-end gap-2"><ButtonLink href="/bank" variant="ghost">Cancel</ButtonLink><Button type="submit" variant="primary" loading={busy}>Add bank account</Button></div>
+      </Card>
+    </form>
+  );
+}
