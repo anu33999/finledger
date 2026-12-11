@@ -93,7 +93,7 @@ export function StatementUpload({ banks }: { banks: { id: string; label: string 
         {done.auto.suggested > 0 && <div className="mt-4 text-[13px] text-muted">{done.auto.suggested} transactions have suggested matches waiting for your confirmation.</div>}
         <div className="mt-6 flex justify-center gap-2">
           <Button variant="secondary" onClick={reset}>Upload another</Button>
-          <Link href={`/bank?tab=reconciliation&bank=${bank}`} className="inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-600">Go to reconciliation</Link>
+          <Link href={`/bank?tab=reconciliation&bank=${bank}`} className="inline-flex h-9 items-center rounded-xl bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-600">Go to reconciliation</Link>
         </div>
       </Card>
     );
@@ -108,7 +108,7 @@ export function StatementUpload({ banks }: { banks: { id: string; label: string 
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
               onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) { setFile(f); setStaged(null); upload(f, ""); } }}
-              className={cn("flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors", drag ? "border-brand bg-brand-50/60" : "border-line")}
+              className={cn("flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors", drag ? "border-brand bg-brand-50/60" : "border-line")}
             >
               {busy ? <Loader2 className="size-7 animate-spin text-brand" /> : <UploadCloud className="size-7 text-faint" />}
               <div className="mt-2 text-[13.5px] font-medium">{file ? file.name : "Drop a bank statement"}</div>
@@ -118,14 +118,14 @@ export function StatementUpload({ banks }: { banks: { id: string; label: string 
             </div>
           </div>
           {staged?.status === "needs_password" && (
-            <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-canvas p-4">
+            <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-line-soft p-4">
               <KeyRound className="mb-2 size-4 text-muted" />
               <Field label={staged.message} className="min-w-[260px] flex-1"><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus autoComplete="off" onKeyDown={(e) => e.key === "Enter" && upload()} /></Field>
               <Button variant="primary" loading={busy} onClick={() => upload()}>Unlock</Button>
             </motion.div>
           )}
-          {staged?.status === "duplicate" && <div className="mt-4 flex gap-2 rounded-lg bg-pending-bg px-4 py-3 text-[13px]"><AlertTriangle className="size-4 text-pending" />{staged.message}</div>}
-          {error && <div className="mt-4 flex gap-2 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger"><XCircle className="size-4" />{error}</div>}
+          {staged?.status === "duplicate" && <div className="mt-4 flex gap-2 rounded-xl bg-pending-bg px-4 py-3 text-[13px]"><AlertTriangle className="size-4 text-pending" />{staged.message}</div>}
+          {error && <div className="mt-4 flex gap-2 rounded-xl bg-danger-bg px-4 py-3 text-[13px] text-danger"><XCircle className="size-4" />{error}</div>}
         </Card>
       ) : null}
 
@@ -146,7 +146,7 @@ export function StatementUpload({ banks }: { banks: { id: string; label: string 
                 {staged.sample.map((r, i) => <tr key={i}>{staged.header.map((_, j) => <td key={j} className="max-w-[200px] truncate p-1.5 text-ink-2">{r[j]}</td>)}</tr>)}
               </tbody>
             </table>
-            {error && <div className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{error}</div>}
+            {error && <div className="mt-3 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{error}</div>}
             <div className="mt-4 flex justify-end"><Button variant="primary" loading={busy} onClick={applyMap}>Apply mapping</Button></div>
           </div>
         </Card>
@@ -160,7 +160,7 @@ export function StatementUpload({ banks }: { banks: { id: string; label: string 
 }
 
 function Count({ l, v, tone }: { l: string; v: number; tone?: string }) {
-  return <div className="rounded-lg border border-line bg-canvas px-3 py-2"><div className="text-[11.5px] text-muted">{l}</div><div className={cn("tnum text-[18px] font-semibold", tone)}>{v}</div></div>;
+  return <div className="rounded-xl bg-line-soft px-3 py-2"><div className="text-[11.5px] text-muted">{l}</div><div className={cn("tnum text-[18px] font-semibold", tone)}>{v}</div></div>;
 }
 
 function PreviewPanel({ p, include, setInclude, busy, onImport, onDiscard, error, fileName }: { p: Preview; include: number[]; setInclude: React.Dispatch<React.SetStateAction<number[]>>; busy: boolean; onImport: () => void; onDiscard: () => void; error: string | null; fileName?: string }) {
@@ -176,17 +176,17 @@ function PreviewPanel({ p, include, setInclude, busy, onImport, onDiscard, error
         <Count l="Already imported" v={p.summary.duplicate} />
         <Count l="Need review" v={p.summary.review} tone={p.summary.review ? "text-pending" : undefined} />
         <Count l="Could not read" v={p.summary.failed} tone={p.summary.failed ? "text-danger" : undefined} />
-        <div className="rounded-lg border border-line bg-canvas px-3 py-2 text-[12px]"><div className="text-muted">Credits / debits</div><div className="tnum font-medium text-paid">{formatINR(p.summary.credits, { compact: true })}</div><div className="tnum font-medium text-danger">{formatINR(p.summary.debits, { compact: true })}</div></div>
+        <div className="rounded-xl bg-line-soft px-3 py-2 text-[12px]"><div className="text-muted">Credits / debits</div><div className="tnum font-medium text-paid">{formatINR(p.summary.credits, { compact: true })}</div><div className="tnum font-medium text-danger">{formatINR(p.summary.debits, { compact: true })}</div></div>
       </div>
       <div className="mt-4 space-y-1.5 px-5">
         {p.checks.map((c) => (
-          <div key={c.label} className={cn("flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px]", c.ok ? "bg-paid-bg" : "bg-danger-bg")}>
+          <div key={c.label} className={cn("flex items-center gap-2 rounded-xl px-3 py-2 text-[12.5px]", c.ok ? "bg-paid-bg" : "bg-danger-bg")}>
             {c.ok ? <CheckCircle2 className="size-4 text-paid" /> : <AlertTriangle className="size-4 text-danger" />}
             <span className="font-medium">{c.label}</span><span className="text-muted">{c.detail}</span>
           </div>
         ))}
         {p.errors.length > 0 && (
-          <details className="rounded-lg bg-danger-bg px-3 py-2 text-[12.5px]">
+          <details className="rounded-xl bg-danger-bg px-3 py-2 text-[12.5px]">
             <summary className="cursor-pointer font-medium text-danger">{p.errors.length} row{p.errors.length > 1 ? "s" : ""} could not be read</summary>
             <ul className="mt-1 space-y-0.5">{p.errors.slice(0, 50).map((e) => <li key={e.row} className="text-ink-2">Row {e.row}: {e.error} <span className="font-mono text-faint">{e.raw.slice(0, 80)}</span></li>)}</ul>
           </details>
@@ -223,7 +223,7 @@ function PreviewPanel({ p, include, setInclude, busy, onImport, onDiscard, error
         </table>
         {rows.length === 0 && <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-muted"><FileSpreadsheet className="size-4" /> No rows in this view</div>}
       </div>
-      {error && <div className="mx-5 mt-3 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{error}</div>}
+      {error && <div className="mx-5 mt-3 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{error}</div>}
       <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
         <span className="text-[12.5px] text-muted">{p.summary.review > 0 ? "Rows marked for review are skipped unless you tick them." : "Duplicates are always skipped; existing transactions are never changed."}</span>
         <div className="flex gap-2"><Button variant="ghost" onClick={onDiscard}>Discard</Button><Button variant="primary" loading={busy} disabled={toImport === 0} onClick={onImport}>Import {toImport} transaction{toImport === 1 ? "" : "s"}</Button></div>

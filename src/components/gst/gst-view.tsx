@@ -21,19 +21,19 @@ type Rate = { id: string; name: string; percentage: string; category: "standard"
 const CATEGORY = { standard: "Standard", zero_rated: "Zero-rated", exempt: "Exempt", non_taxable: "Non-taxable" } as const;
 
 export function GstOverview({ totals, breakdowns, period, parties, rates }: { totals: Totals; breakdowns: Breakdowns; period: { from: string; to: string; label: string }; parties: { value: string; label: string }[]; rates: Rate[] }) {
-  const cards = [
-    { l: "Taxable sales", v: totals.taxableSales },
-    { l: "Output GST collected", v: totals.outputTax, tone: "text-brand" },
-    { l: "Taxable purchases", v: totals.taxablePurchases },
-    { l: "Input GST paid", v: totals.inputTax },
-    { l: "Eligible input credit", v: totals.eligibleItc, sub: "Purchases from GST-registered vendors" },
-    { l: "Net GST position", v: totals.netLiability, sub: Number(totals.netLiability) < 0 ? "Credit carried forward" : "Output minus eligible credit", tone: Number(totals.netLiability) > 0 ? "text-pending" : "text-paid" },
-    { l: "Zero-rated / exempt sales", v: totals.exemptSales },
-    { l: "Credit note GST adjustment", v: totals.creditNoteTax },
+  const cards: { l: string; v: string; sub?: string; tone?: string; bg: string; dark?: boolean }[] = [
+    { l: "Taxable sales", v: totals.taxableSales, bg: "bg-[#e4e7ff]", tone: "text-sales" },
+    { l: "Output GST collected", v: totals.outputTax, bg: "bg-brand", tone: "text-[#c4b5fd]", dark: true },
+    { l: "Taxable purchases", v: totals.taxablePurchases, bg: "bg-[#fde3ef]", tone: "text-purchase" },
+    { l: "Input GST paid", v: totals.inputTax, bg: "bg-[#ede8fd]", tone: "text-[#6d28d9]" },
+    { l: "Eligible input credit", v: totals.eligibleItc, sub: "Purchases from GST-registered vendors", bg: "bg-[#dcf2e3]", tone: "text-paid" },
+    { l: "Net GST position", v: totals.netLiability, sub: Number(totals.netLiability) < 0 ? "Credit carried forward" : "Output minus eligible credit", tone: Number(totals.netLiability) > 0 ? "text-[#8a5f05]" : "text-paid", bg: Number(totals.netLiability) > 0 ? "bg-[#fbefd2]" : "bg-[#dcf2e3]" },
+    { l: "Zero-rated / exempt sales", v: totals.exemptSales, bg: "bg-surface" },
+    { l: "Credit note GST adjustment", v: totals.creditNoteTax, bg: "bg-surface" },
   ];
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
         <div className="text-[13px] text-muted">{period.label} · {fmtDate(period.from)} – {fmtDate(period.to)} · recognised on invoice date</div>
         <FilterBar
           filters={[
@@ -45,14 +45,14 @@ export function GstOverview({ totals, breakdowns, period, parties, rates }: { to
           ]}
         />
       </div>
-      <Stagger className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Stagger className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
           <motion.div key={c.l} variants={staggerItem}>
-            <Card className="h-full p-4">
-              <div className="text-[12px] text-muted">{c.l}</div>
-              <AnimatedAmount value={c.v} className={cn("mt-1.5 block text-[20px] font-semibold tracking-tight", c.tone)} />
-              {c.sub && <div className="mt-0.5 text-[11.5px] text-faint">{c.sub}</div>}
-            </Card>
+            <div className={cn("tile-lift h-full rounded-[22px] p-5", c.bg)}>
+              <div className={cn("text-[13px] font-medium", c.dark ? "text-white/60" : "text-ink-2")}>{c.l}</div>
+              <AnimatedAmount value={c.v} className={cn("mt-2 block text-[26px] leading-tight font-bold tracking-[-0.03em]", c.tone)} />
+              {c.sub && <div className={cn("mt-1 text-[12.5px]", c.dark ? "text-white/50" : "text-muted")}>{c.sub}</div>}
+            </div>
           </motion.div>
         ))}
       </Stagger>
@@ -106,7 +106,7 @@ export function TaxRates({ rates, canManage }: { rates: Rate[]; canManage: boole
   const today = todayISO();
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[12.5px] text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 text-[12.5px] text-muted shadow-[var(--shadow-card)]">
         <span className="flex items-center gap-2"><Info className="size-4 text-partial" /> Rates are your own configuration. The defaults (0%, 10%, 15%) are placeholders, not statutory Indian GST slabs. Set the rates that apply to your business.</span>
         {canManage && <Button variant="primary" onClick={() => setEdit("new")}><Plus className="size-4" /> Add rate</Button>}
       </div>
@@ -179,7 +179,7 @@ function RateDialog({ rate, onClose }: { rate: Rate | "new" | null; onClose: () 
         <div className="sm:col-span-2"><Switch checked={f.active} onChange={(v) => setF({ ...f, active: v })} label="Available for new invoices" /></div>
         {!isNew && <Field label="Reason for change" required className="sm:col-span-2"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
       </div>
-      {err && <div className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+      {err && <div className="mt-3 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
     </Dialog>
   );
 }
@@ -211,7 +211,7 @@ export function GstReports({ period, rates }: { period: { from: string; to: stri
             <div className="mt-1 flex-1 text-[12.5px] text-muted">{r.body}</div>
             <div className="mt-4 flex gap-2">
               {(["pdf", "xlsx", "csv"] as const).map((fmt) => (
-                <a key={fmt} href={`/api/export${qs({ report: r.id, format: fmt, from, to, rate })}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[12.5px] text-ink-2 transition-colors hover:bg-canvas">
+                <a key={fmt} href={`/api/export${qs({ report: r.id, format: fmt, from, to, rate })}`} className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-line px-2.5 text-[12.5px] text-ink-2 transition-colors hover:bg-canvas">
                   <Download className="size-3.5" /> {fmt === "xlsx" ? "Excel" : fmt.toUpperCase()}
                 </a>
               ))}

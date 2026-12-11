@@ -30,13 +30,13 @@ async function main() {
     console.log(`Demo user ${DEMO_EMAIL} already exists. Nothing changed.`);
     return;
   }
-  const { user, org } = await createUserWithOrg(db, { email: DEMO_EMAIL, name: "Demo Admin", password: DEMO_PASSWORD, companyName: "Arizona Simple Sphere", state: "Maharashtra", isDemo: true });
+  const { user, org } = await createUserWithOrg(db, { email: DEMO_EMAIL, name: "Demo Admin", password: DEMO_PASSWORD, companyName: "Araizona Simplesphere", state: "Maharashtra", isDemo: true });
   const ctx: Ctx = { db, orgId: org.id, userId: user.id, role: "admin" };
   await db.update(t.businessProfiles).set({
     address: "Sr. No. 66/2A/2B/1, A Vishal Chugera Enterprises,\nNext to Iqbal Classes, near Kedari Petrol Pump,\nWanwadi, Pune, Maharashtra 411040",
     gstin: "27AAACD1234E1Z5",
     pan: "AAACD1234E",
-    bankDetails: "Arizona Simple Sphere\nHDFC Bank, Sample Branch\nA/c 50200000001234 · IFSC HDFC0000123",
+    bankDetails: "Araizona Simplesphere\nHDFC Bank, Sample Branch\nA/c 50200000001234 · IFSC HDFC0000123",
     paymentInstructions: "Please quote the invoice number in the transfer narration.",
     defaultTerms: "Payment due within the agreed credit period. Interest may apply on late payment.",
   }).where(eq(t.businessProfiles.orgId, org.id));
@@ -104,8 +104,8 @@ async function main() {
   await createCreditNote(ctx, s[3].id, { amount: "5500", reason: "Discount agreed for delayed launch", issueDate: daysAgo(70) });
 
   // Bank accounts
-  const hdfc = await createBankAccount(ctx, { bankName: "HDFC Bank", holderName: "Arizona Simple Sphere", nickname: "HDFC Current", accountNumber: "50200000001234", ifsc: "HDFC0000123", branch: "Sample Branch", accountType: "current", openingBalance: "250000", openingBalanceDate: daysAgo(180) });
-  const icici = await createBankAccount(ctx, { bankName: "ICICI Bank", holderName: "Arizona Simple Sphere", nickname: "ICICI Savings", accountNumber: "000401234567", ifsc: "ICIC0000004", branch: "Sample Branch", accountType: "savings", openingBalance: "40000", openingBalanceDate: daysAgo(180) });
+  const hdfc = await createBankAccount(ctx, { bankName: "HDFC Bank", holderName: "Araizona Simplesphere", nickname: "HDFC Current", accountNumber: "50200000001234", ifsc: "HDFC0000123", branch: "Sample Branch", accountType: "current", openingBalance: "250000", openingBalanceDate: daysAgo(180) });
+  const icici = await createBankAccount(ctx, { bankName: "ICICI Bank", holderName: "Araizona Simplesphere", nickname: "ICICI Savings", accountNumber: "000401234567", ifsc: "ICIC0000004", branch: "Sample Branch", accountType: "savings", openingBalance: "40000", openingBalanceDate: daysAgo(180) });
 
   // A bank statement CSV in the usual Indian bank layout. Narrations decide how much can be matched automatically.
   type L = { date: string; desc: string; ref: string; dr?: string; cr?: string };

@@ -29,7 +29,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       {open && (
         <div className="fixed inset-0 z-[55] flex items-start justify-center p-4 pt-[12vh]">
           <motion.div className="absolute inset-0 bg-ink/25 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.div initial={{ opacity: 0, scale: 0.98, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }} className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-pop)]">
+          <motion.div initial={{ opacity: 0, scale: 0.98, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }} className="relative w-full max-w-xl overflow-hidden rounded-2xl bg-surface shadow-[var(--shadow-pop)]">
             <div className="flex items-center gap-2.5 border-b border-line px-4">
               {loading ? <Loader2 className="size-4 animate-spin text-muted" /> : <Search className="size-4 text-muted" />}
               <input
@@ -55,7 +55,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
                   {hits.filter((h) => h.group === g).map((h) => {
                     const i = hits.indexOf(h);
                     return (
-                      <button key={i} onMouseEnter={() => setIdx(i)} onClick={() => go(h)} className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left", i === idx && "bg-brand-50")}>
+                      <button key={i} onMouseEnter={() => setIdx(i)} onClick={() => go(h)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left", i === idx && "bg-brand-50")}>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13.5px] font-medium">{h.title}</span>
                           <span className="block truncate text-[12px] text-muted">{h.subtitle}</span>

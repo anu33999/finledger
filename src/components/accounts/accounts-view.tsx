@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, CircleDollarSign,
 import { cn } from "@/lib/cn";
 import { formatINR } from "@/lib/money";
 import { apiFetch, qs } from "@/lib/client";
-import { AnimatedAmount, Badge, ButtonLink, Card, CardHeader, PageHeader, Stagger, staggerItem, Tabs, TypeBadge } from "../ui";
+import { AnimatedAmount, Badge, ButtonLink, Card, CardHeader, PageHeader, Segmented, Stagger, staggerItem, Tabs, TypeBadge } from "../ui";
 import { DataTable, type Col } from "../data-table";
 import { FilterBar } from "../filter-bar";
 import { Bars, C, Donut, Lines } from "./charts";
@@ -69,7 +69,7 @@ export function AccountsView({ tab, period, filters, summary, charts, parties, b
   return (
     <div className="space-y-6">
       <PageHeader title="Accounts overview" description={`${period.label} · ${fmtDate(filters.from)} – ${fmtDate(filters.to)}`} actions={<ButtonLink href="/invoices?tab=create" variant="primary">+ Create invoice</ButtonLink>} />
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
         <Tabs active={tab} tabs={[{ id: "overview", label: "Overview", href: `/accounts${qs({ ...pick(filters), tab: undefined })}` }, { id: "ledger", label: "Ledger", href: `/accounts${qs({ ...pick(filters), tab: "ledger" })}` }, { id: "journal", label: "Journal & trial balance", href: `/accounts${qs({ ...pick(filters), tab: "journal" })}` }]} />
         <FilterBar
           keep={keep ? keep.split("&").map((x) => x.split("=")[0]) : ["tab"]}
@@ -166,7 +166,7 @@ export function AccountsView({ tab, period, filters, summary, charts, parties, b
             {charts.bankBalances.length ? (
               <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-4">
                 {charts.bankBalances.map((b) => (
-                  <div key={b.name} className="rounded-lg border border-line-soft bg-canvas px-4 py-3">
+                  <div key={b.name} className="rounded-xl border border-line-soft bg-canvas px-4 py-3">
                     <div className="text-[12px] text-muted">{b.name}</div>
                     <div className={cn("tnum mt-1 text-[17px] font-semibold", Number(b.balance) < 0 && "text-overdue")}>{formatINR(b.balance)}</div>
                   </div>
@@ -253,11 +253,7 @@ function LedgerTab({ filters }: { filters: { from: string; to: string; partyId?:
         title={account === "AR" ? "Receivables ledger" : "Payables ledger"}
         description="Accounting debit/credit from double-entry journals. A customer receipt credits receivables; it is not the bank statement direction."
         action={
-          <div className="flex rounded-lg border border-line p-0.5 text-[12.5px]">
-            {(["AR", "AP"] as const).map((a) => (
-              <button key={a} onClick={() => setAccount(a)} className={cn("rounded-md px-2.5 py-1", account === a ? "bg-brand-50 font-medium text-brand" : "text-muted")}>{a === "AR" ? "Receivables" : "Payables"}</button>
-            ))}
-          </div>
+          <Segmented size="sm" value={account} onChange={setAccount} options={[{ value: "AR", label: "Receivables" }, { value: "AP", label: "Payables" }]} />
         }
       />
       <DataTable
@@ -292,7 +288,7 @@ function JournalTab({ filters }: { filters: { from: string; to: string } }) {
       <Card>
         <CardHeader title="Journal" description="Every posting is balanced. Corrections are posted as reversing entries; nothing is overwritten." />
         {err && <div className="px-5 pb-5 text-[13px] text-danger">{err}</div>}
-        {!entries && !err && <div className="space-y-2 px-5 pb-5">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-14 rounded-lg" />)}</div>}
+        {!entries && !err && <div className="space-y-2 px-5 pb-5">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-14 rounded-xl" />)}</div>}
         {entries?.length === 0 && <div className="px-5 pb-6 text-[13px] text-muted">No journal entries in this period.</div>}
         <div className="max-h-[70vh] divide-y divide-line-soft overflow-y-auto">
           {entries?.map((e) => (

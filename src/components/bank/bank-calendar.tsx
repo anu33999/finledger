@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { D, formatINR } from "@/lib/money";
 import { apiFetch, qs } from "@/lib/client";
 import { todayISO } from "@/lib/status";
-import { Button, Card, StatusBadge } from "../ui";
+import { Button, Card, StatusBadge, Segmented } from "../ui";
 
 type Txn = { id: string; bankNickname: string; txnDate: string; description: string; direction: "credit" | "debit"; amount: string; reconStatus: "unreconciled" | "partial" | "reconciled" | "excluded"; utr: string | null; reference: string | null };
 type Decimal = ReturnType<typeof D>;
@@ -131,25 +132,18 @@ export function BankCalendar({ banks, compact }: { banks: { id: string; label: s
   const header = (
     <div className={cn("flex flex-wrap items-center gap-2 border-b border-line", compact ? "px-4 py-3" : "px-5 py-3.5")}>
       <div className="flex items-center gap-1">
-        <button type="button" onClick={() => nav(-1)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-line-soft hover:text-ink" aria-label={`Previous ${period}`}><ChevronLeft className="size-4" /></button>
+        <button type="button" onClick={() => nav(-1)} className="grid size-8 place-items-center rounded-lg text-muted hover:bg-line-soft hover:text-ink" aria-label={`Previous ${period}`}><ChevronLeft className="size-4" /></button>
         <div className={cn("text-center font-semibold", compact ? "min-w-[170px] text-[15px]" : "min-w-[210px] text-[15px]")}>{titleFor(view, cursor, compact)}</div>
-        <button type="button" onClick={() => nav(1)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-line-soft hover:text-ink" aria-label={`Next ${period}`}><ChevronRight className="size-4" /></button>
+        <button type="button" onClick={() => nav(1)} className="grid size-8 place-items-center rounded-lg text-muted hover:bg-line-soft hover:text-ink" aria-label={`Next ${period}`}><ChevronRight className="size-4" /></button>
       </div>
-      <button type="button" onClick={() => go(view, today)} className="rounded-md border border-line px-2.5 py-1 text-[12px] font-medium text-ink-2 hover:bg-line-soft">Today</button>
+      <button type="button" onClick={() => go(view, today)} className="rounded-full bg-line-soft px-3.5 py-1.5 text-[12.5px] font-semibold text-ink transition-transform hover:-translate-y-px hover:bg-line active:scale-95">Today</button>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Calendar view" className="flex rounded-lg border border-line bg-canvas p-0.5 text-[12.5px]">
-          {VIEWS.map((v) => (
-            <button key={v.id} role="tab" aria-selected={view === v.id} type="button" onClick={() => { setView(v.id); setSelected(null); }}
-              className={cn("rounded-md px-2.5 py-1 transition-colors", view === v.id ? "bg-ink font-medium text-white shadow-sm" : "text-muted hover:text-ink")}>
-              {v.label}
-            </button>
-          ))}
-        </div>
-        <select value={bank} onChange={(e) => { setBank(e.target.value); setSelected(null); }} aria-label="Bank account" className="rounded-md border border-line bg-surface px-2 py-1.5 text-[12.5px] text-ink-2">
+        <Segmented size="sm" value={view} onChange={(v) => { setView(v); setSelected(null); }} options={VIEWS.map((v) => ({ value: v.id, label: v.label }))} />
+        <select value={bank} onChange={(e) => { setBank(e.target.value); setSelected(null); }} aria-label="Bank account" className="h-8 rounded-full border-0 bg-line-soft px-3 text-[12.5px] font-medium text-ink">
           <option value="">All accounts</option>
           {banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
         </select>
-        {compact && <Link href="/bank?tab=calendar" className="grid size-7 place-items-center rounded-md text-muted hover:bg-line-soft hover:text-ink" title="Open full calendar" aria-label="Open full calendar"><Maximize2 className="size-3.5" /></Link>}
+        {compact && <Link href="/bank?tab=calendar" className="grid size-7 place-items-center rounded-lg text-muted hover:bg-line-soft hover:text-ink" title="Open full calendar" aria-label="Open full calendar"><Maximize2 className="size-3.5" /></Link>}
       </div>
     </div>
   );
@@ -265,7 +259,7 @@ export function BankCalendar({ banks, compact }: { banks: { id: string; label: s
           const mNet = cr.minus(dr);
           const has = cr.gt(0) || dr.gt(0);
           return (
-            <div key={name} className={cn("rounded-lg border p-2.5", has ? (mNet.gte(0) ? "border-paid/25 bg-paid-bg/40" : "border-danger/25 bg-danger-bg/40") : "border-line bg-surface")}>
+            <div key={name} className={cn("rounded-xl border p-2.5", has ? (mNet.gte(0) ? "border-paid/25 bg-paid-bg/40" : "border-danger/25 bg-danger-bg/40") : "border-line bg-surface")}>
               <button type="button" onClick={() => go("month", first)} className="flex w-full items-baseline justify-between gap-2 text-left hover:underline" title={`Open ${name} ${year}`}>
                 <span className="text-[13px] font-semibold">{fmt(first, { month: "long" })}</span>
                 <span className={cn("tnum text-[12px] font-semibold", has ? netTone(mNet) : "text-faint")}>{has ? signed(mNet) : "—"}</span>
@@ -311,7 +305,7 @@ export function BankCalendar({ banks, compact }: { banks: { id: string; label: s
       <Card className="overflow-hidden">
         {header}
         {summary}
-        {body}
+        <motion.div key={`${view}-${cursor}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>{body}</motion.div>
         {view !== "day" && sel && selDate ? (
           <div className="max-h-[320px] overflow-auto border-t border-line">
             <div className="flex items-center justify-between bg-canvas px-4 py-1.5 text-[11.5px] font-medium text-muted">
@@ -343,7 +337,7 @@ export function BankCalendar({ banks, compact }: { banks: { id: string; label: s
       <Card className="overflow-hidden">
         {header}
         {summary}
-        {body}
+        <motion.div key={`${view}-${cursor}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>{body}</motion.div>
         {legend}
       </Card>
       <Card className="self-start xl:sticky xl:top-20">

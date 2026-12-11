@@ -98,7 +98,7 @@ export function InvoiceUpload({ rates }: { rates: Rate[] }) {
       <Card>
         <CardHeader title="Upload history" description="Every file and what happened to it" />
         {history === null ? (
-          <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-9 rounded-md" />)}</div>
+          <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-9 rounded-lg" />)}</div>
         ) : history.length === 0 ? (
           <EmptyState icon={FileUp} title="No uploads yet" />
         ) : (
@@ -155,7 +155,7 @@ function ResultCard({ r, rates, preview, onDone, confirmedIdx = [] }: { r: Resul
       />
       <div className={cn("grid gap-4 px-5 pb-5", (isPdf || isImg) && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]")}>
         {(isPdf || isImg) && (
-          <div className="overflow-hidden rounded-lg border border-line bg-canvas">
+          <div className="overflow-hidden rounded-xl bg-line-soft">
             {isPdf ? <iframe src={preview} title={`Original ${r.fileName}`} className="h-[560px] w-full" /> : <img src={preview} alt={`Original ${r.fileName}`} className="max-h-[560px] w-full object-contain" />}
           </div>
         )}
@@ -222,7 +222,7 @@ function CandidateForm({ c, index, uploadId, rates, done, onDone }: { c: Cand; i
 
   if (done || state.result)
     return (
-      <div className={cn("flex items-start gap-3 rounded-lg border p-3 text-[13px]", state.result?.outcome === "conflict" ? "border-danger/30 bg-danger-bg" : state.result?.outcome === "duplicate" ? "border-pending/30 bg-pending-bg" : "border-paid/30 bg-paid-bg")}>
+      <div className={cn("flex items-start gap-3 rounded-xl border p-3 text-[13px]", state.result?.outcome === "conflict" ? "border-danger/30 bg-danger-bg" : state.result?.outcome === "duplicate" ? "border-pending/30 bg-pending-bg" : "border-paid/30 bg-paid-bg")}>
         {state.result?.outcome === "conflict" ? <AlertTriangle className="size-4 text-danger" /> : state.result?.outcome === "duplicate" ? <Copy className="size-4 text-pending" /> : <CheckCircle2 className="size-4 text-paid" />}
         <div>
           <div className="font-medium">{f.number || `Invoice ${index + 1}`}</div>
@@ -233,7 +233,7 @@ function CandidateForm({ c, index, uploadId, rates, done, onDone }: { c: Cand; i
     );
 
   return (
-    <div className="rounded-xl border border-line p-4">
+    <div className="rounded-2xl border border-line p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="text-[13px] font-semibold">Extracted invoice {index + 1}</span>
         <Badge>{c.method === "ai" ? "AI extraction" : c.method === "table" ? "Spreadsheet" : c.method === "ocr" ? "OCR" : c.method === "none" ? "No text found" : "Text layer"}</Badge>
@@ -242,9 +242,9 @@ function CandidateForm({ c, index, uploadId, rates, done, onDone }: { c: Cand; i
           {c.suggestedType && <Confidence value={c.typeConfidence} />}
         </span>
       </div>
-      {c.warnings.map((w) => <div key={w} className="mb-2 flex gap-2 rounded-lg bg-pending-bg px-3 py-2 text-[12.5px] text-ink-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-pending" />{w}</div>)}
+      {c.warnings.map((w) => <div key={w} className="mb-2 flex gap-2 rounded-xl bg-pending-bg px-3 py-2 text-[12.5px] text-ink-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-pending" />{w}</div>)}
       {c.duplicateOf && (
-        <div className={cn("mb-3 rounded-lg px-3 py-2 text-[12.5px]", c.duplicateOf.kind === "duplicate" ? "bg-pending-bg" : "bg-danger-bg")}>
+        <div className={cn("mb-3 rounded-xl px-3 py-2 text-[12.5px]", c.duplicateOf.kind === "duplicate" ? "bg-pending-bg" : "bg-danger-bg")}>
           <span className="font-medium">{c.duplicateOf.kind === "duplicate" ? "Already recorded:" : "Conflicts with existing invoice:"}</span> {c.duplicateOf.number}
           {c.duplicateOf.differences.length > 0 && <> ({c.duplicateOf.differences.join("; ")})</>}. Confirming will not overwrite it. <Link href={`/invoices/${c.duplicateOf.invoiceId}`} className="text-brand hover:underline">Open existing</Link>
         </div>
@@ -258,7 +258,7 @@ function CandidateForm({ c, index, uploadId, rates, done, onDone }: { c: Cand; i
         <Field label="Currency"><Input value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} maxLength={3} /></Field>
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-line">
+      <div className="mt-4 overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-[12.5px]">
           <thead className="bg-canvas text-left text-[11px] text-muted"><tr><th className="px-3 py-1.5 font-medium">Item</th><th className="px-2 py-1.5 font-medium">HSN/SAC</th><th className="px-2 py-1.5 text-right font-medium">Qty</th><th className="px-2 py-1.5 text-right font-medium">Unit price</th><th className="px-2 py-1.5 font-medium">GST rate</th><th className="w-8" /></tr></thead>
           <tbody className="divide-y divide-line-soft">
@@ -286,13 +286,13 @@ function CandidateForm({ c, index, uploadId, rates, done, onDone }: { c: Cand; i
       </div>
       {unmatchedRate && <div className="mt-2 text-[12px] text-pending">The document shows {unmatchedRate.extractedPct}% GST, which is not one of your configured rates. Pick the correct rate or add it under GST → Rates. Nothing is assumed.</div>}
 
-      <div className="mt-3 grid gap-2 rounded-lg bg-canvas p-3 text-[12.5px] sm:grid-cols-3">
+      <div className="mt-3 grid gap-2 rounded-xl bg-canvas p-3 text-[12.5px] sm:grid-cols-3">
         <Cmp l="Taxable" doc={v("taxableAmount")} calc={calc?.taxableTotal} conf={c.fields.taxableAmount?.confidence} />
         <Cmp l="GST" doc={v("taxAmount")} calc={calc?.taxTotal} conf={c.fields.taxAmount?.confidence} />
         <Cmp l="Total" doc={extractedTotal} calc={calc?.grandTotal} conf={c.fields.totalAmount?.confidence} />
       </div>
       {totalMismatch && <div className="mt-2 text-[12px] text-danger">The calculated total differs from the document by {formatINR(D(extractedTotal).minus(calc!.grandTotal).abs())}. Check quantities, prices and the GST rate before saving.</div>}
-      {state.error && <div className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-[12.5px] text-danger">{state.error}</div>}
+      {state.error && <div className="mt-3 rounded-xl bg-danger-bg px-3 py-2 text-[12.5px] text-danger">{state.error}</div>}
       <div className="mt-4 flex justify-end">
         <Button variant="primary" loading={state.busy} onClick={confirm}>Confirm and save invoice</Button>
       </div>

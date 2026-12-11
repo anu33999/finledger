@@ -66,6 +66,10 @@ body { font-feature-settings: "cv11", "ss01"; }
 .bento-rows > tr:nth-child(14) { animation-delay: 0.42s; }
 .bento-rows > tr:nth-child(15) { animation-delay: 0.45s; }
 .bento-rows > tr:nth-child(n+16) { animation-delay: 0.48s; }
+.bento-rise:nth-child(2) { animation-delay: 0.07s; }
+.bento-rise:nth-child(3) { animation-delay: 0.14s; }
+.bento-rise:nth-child(4) { animation-delay: 0.21s; }
+.bento-rise:nth-child(n+5) { animation-delay: 0.28s; }
 .tile-lift { transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
 .tile-lift:hover { transform: translateY(-3px); box-shadow: var(--shadow-pop); }
 

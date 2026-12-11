@@ -27,12 +27,12 @@ export function FilterBar({ filters, keep = [] }: { filters: FilterDef[]; keep?:
     <div className="flex flex-wrap items-center gap-2">
       {filters.map((f) =>
         f.kind === "date" ? (
-          <label key={f.key} className="flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[12.5px] text-muted">
+          <label key={f.key} className="flex h-9 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[12.5px] text-muted shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_12px_-6px_rgb(29_29_27/0.2)]">
             {f.label}
             <input type="date" value={sp.get(f.key) ?? ""} onChange={(e) => set(f.key, e.target.value)} className="bg-transparent text-ink-2 outline-none" />
           </label>
         ) : (
-          <select key={f.key} value={sp.get(f.key) ?? ""} onChange={(e) => set(f.key, e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[12.5px] text-ink-2" aria-label={f.label}>
+          <select key={f.key} value={sp.get(f.key) ?? ""} onChange={(e) => set(f.key, e.target.value)} className="h-9 rounded-full border-0 bg-surface px-3.5 text-[12.5px] font-medium text-ink shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_12px_-6px_rgb(29_29_27/0.2)]" aria-label={f.label}>
             <option value="">{f.label}: All</option>
             {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
@@ -45,7 +45,7 @@ export function FilterBar({ filters, keep = [] }: { filters: FilterDef[]; keep?:
             for (const k of keep) { const v = sp.get(k); if (v) p.set(k, v); }
             router.push(`${path}?${p.toString()}`);
           }}
-          className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12.5px] text-muted hover:bg-line-soft"
+          className="inline-flex h-8 items-center gap-1 rounded-xl px-2 text-[12.5px] text-muted hover:bg-line-soft"
         >
           <X className="size-3.5" /> Clear
         </button>

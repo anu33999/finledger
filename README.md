@@ -43,7 +43,7 @@ Open http://localhost:3000 and create an account at `/signup`. The first user of
 npm run seed:demo
 ```
 
-This creates a separate workspace called **Demo Traders Pvt Ltd (sample data)**, marked as a demo (every page shows a banner saying so). Sign in with:
+This creates a separate workspace called **Araizona Simplesphere**, marked as a demo (every page shows a banner saying so). Sign in with:
 
 - Email: `demo@finledger.local`
 - Password: `demo-ledger-2026`

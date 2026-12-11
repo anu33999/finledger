@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion, animate } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion, animate } from "motion/react";
 import { AlertTriangle, Check, CheckCircle2, Circle, Clock, Info, Loader2, X, XCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatINR } from "@/lib/money";
@@ -130,6 +130,22 @@ export function PageHeader({ title, description, actions }: { title: string; des
         {description && <p className="mt-1 text-[13px] text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** Pill switcher; the black pill slides to the chosen option. */
+export function Segmented<V extends string>({ value, onChange, options, disabled, className, size = "md" }: { value: V; onChange: (v: V) => void; options: { value: V; label: React.ReactNode }[]; disabled?: boolean; className?: string; size?: "sm" | "md" }) {
+  const id = React.useId();
+  return (
+    <div role="tablist" className={cn("inline-flex rounded-full bg-[#e9e5dc] p-1", size === "sm" ? "text-[12.5px]" : "text-[13px]", className)}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="tab" aria-selected={value === o.value} disabled={disabled} onClick={() => onChange(o.value)}
+          className={cn("relative isolate rounded-full font-medium whitespace-nowrap transition-colors duration-200 disabled:cursor-not-allowed", size === "sm" ? "px-3 py-1" : "px-3.5 py-1.5", value === o.value ? "text-white" : "text-muted hover:text-ink")}>
+          {value === o.value && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 -z-10 rounded-full bg-brand shadow-[0_4px_12px_-6px_rgb(29_29_27/0.6)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -331,7 +347,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const icons = { success: CheckCircle2, error: XCircle, info: Info, warning: AlertTriangle };
   const colors = { success: "text-[#86efac]", error: "text-[#fca5a5]", info: "text-[#93c5fd]", warning: "text-[#fcd34d]" };
   return (
-    <ToastCtx.Provider value={{ push }}>
+    <MotionConfig reducedMotion="user"><ToastCtx.Provider value={{ push }}>
       {children}
       <div className="pointer-events-none fixed bottom-5 left-1/2 z-[60] flex w-[400px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
         <AnimatePresence initial={false}>
@@ -349,7 +365,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           })}
         </AnimatePresence>
       </div>
-    </ToastCtx.Provider>
+    </ToastCtx.Provider></MotionConfig>
   );
 }
 

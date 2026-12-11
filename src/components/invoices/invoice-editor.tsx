@@ -10,7 +10,7 @@ import { apiFetch } from "@/lib/client";
 import { calculateInvoice, INDIAN_STATES, isUTForGST, supplyTypeFor, type InvoiceCalcResult, type TaxCategory } from "@/lib/tax";
 import { todayISO } from "@/lib/status";
 import type { EditorData } from "@/server/page-data";
-import { Button, Card, Dialog, Field, Input, Select, Switch, Textarea, useToast } from "../ui";
+import { Button, Card, Dialog, Field, Input, Select, Switch, Textarea, useToast, Segmented } from "../ui";
 import { PartyDialog, type PartyLite } from "./party-dialog";
 import { fmtDate } from "../accounts/accounts-view";
 
@@ -179,7 +179,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
         description={mode === "revise" ? "A revision record is kept and the accounting entries are reposted." : "A number is assigned, the ledger and GST reports are updated, and later changes need a revision or credit note."}
         footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button><Button variant="primary" loading={busy === "final"} disabled={mode === "revise" && !reason.trim()} onClick={() => submit(true)}>{mode === "revise" ? "Save revision" : "Finalise"}</Button></>}
       >
-        <div className="rounded-lg border border-line bg-canvas p-3 text-[13px]">
+        <div className="rounded-xl bg-line-soft p-3 text-[13px]">
           <Row l="Taxable value" v={calc?.taxableTotal} />
           <Row l="GST" v={calc?.taxTotal} />
           <Row l="Total" v={calc?.grandTotal} bold />
@@ -191,37 +191,33 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
 
   if (layout === "template") {
     const p = data.profile;
-    const tf = "w-full rounded-md border border-dashed border-line bg-canvas/40 px-2 py-1.5 text-[13px] outline-none transition-colors placeholder:text-faint hover:border-muted focus:border-solid focus:border-ink-2 focus:bg-white";
+    const tf = "w-full rounded-lg border border-dashed border-line bg-canvas/40 px-2 py-1.5 text-[13px] outline-none transition-colors placeholder:text-faint hover:border-muted focus:border-solid focus:border-ink-2 focus:bg-white";
     const bad = (on: boolean) => (on ? "border-solid border-danger/70 bg-danger-bg" : "");
     const terms = [["Due on receipt", 0], ["Net 15", 15], ["Net 30", 30], ["Net 45", 45], ["Net 60", 60]] as const;
     const seller = f.type === "sales" ? { name: p.companyName, addr: p.address, gstin: p.gstin } : null;
     return (
       <div className="mx-auto max-w-[1000px] space-y-3">
         {mode === "revise" && (
-          <div className="rounded-xl border border-pending/30 bg-pending-bg px-4 py-3 text-[13px] text-ink-2">
+          <div className="rounded-2xl border border-pending/30 bg-pending-bg px-4 py-3 text-[13px] text-ink-2">
             You are revising a finalised invoice. The original stays in the revision history; its journal is reversed and a new one posted.
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
           {mode === "create" ? (
-            <div className="flex rounded-lg border border-line bg-surface p-0.5 text-[13px]">
-              {(["sales", "purchase"] as const).map((t) => (
-                <button key={t} type="button" onClick={() => { setPartyText(""); setF((x) => ({ ...x, type: t, partyId: "", number: "" })); }} className={cn("rounded-md px-3 py-1.5 transition-colors", f.type === t ? "bg-ink font-medium text-white" : "text-muted hover:text-ink")}>
-                  {t === "sales" ? "Sales invoice" : "Purchase invoice"}
-                </button>
-              ))}
+            <div className="flex">
+              <Segmented value={f.type} onChange={(t) => { setPartyText(""); setF((x) => ({ ...x, type: t, partyId: "", number: "" })); }} options={[{ value: "sales", label: "Sales invoice" }, { value: "purchase", label: "Purchase invoice" }]} />
             </div>
           ) : <span>Click any dashed box to edit it. Totals update as you type.</span>}
           {mode === "create" && <span className="hidden md:inline">Click any dashed box to edit it. Totals update as you type.</span>}
           <label className="flex items-center gap-2">Prices
-            <select value={f.pricingMode} onChange={(e) => set("pricingMode", e.target.value as "exclusive" | "inclusive")} className="rounded-md border border-line bg-surface px-2 py-1 text-[12.5px] text-ink-2">
+            <select value={f.pricingMode} onChange={(e) => set("pricingMode", e.target.value as "exclusive" | "inclusive")} className="rounded-lg border border-line bg-surface px-2 py-1 text-[12.5px] text-ink-2">
               <option value="exclusive">exclude GST</option>
               <option value="inclusive">include GST</option>
             </select>
           </label>
         </div>
 
-        <div className="rounded-xl border border-line bg-white p-6 shadow-[var(--shadow-card)] sm:p-9">
+        <div className="bento-rise rounded-[22px] bg-white p-6 shadow-[var(--shadow-card)] sm:p-9">
           {/* Header */}
           <div className="flex flex-wrap items-start justify-between gap-6 border-b border-line pb-6">
             <div className="max-w-[340px]">
@@ -240,7 +236,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
               <div className="mb-2 text-right text-[22px] font-semibold tracking-tight text-ink">{f.type === "sales" ? "TAX INVOICE" : "PURCHASE INVOICE"}</div>
               <TRow label={f.type === "sales" ? "Invoice no." : "Vendor inv. no."}>
                 {f.type === "sales" ? (
-                  <div className="flex items-center justify-end gap-2 rounded-md border border-line bg-canvas px-2 py-1.5 text-[13px]" title="Generated automatically from your numbering sequence. Each number is used once.">
+                  <div className="flex items-center justify-end gap-2 rounded-lg border border-line bg-canvas px-2 py-1.5 text-[13px]" title="Generated automatically from your numbering sequence. Each number is used once.">
                     <Lock className="size-3.5 text-faint" />
                     <span className="font-semibold text-ink">{mode === "create" ? data.profile.nextNumber : f.number || data.profile.nextNumber}</span>
                     <span className="rounded bg-line-soft px-1.5 py-px text-[10.5px] font-medium text-muted">AUTO</span>
@@ -270,7 +266,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
               <PartyPicker text={partyText} options={partyOptions} selectedId={f.partyId} kind={partyKind} onChange={pickParty} />
               <div className="mt-1.5 text-[12.5px] text-muted">
                 {newPartyName ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-pending/30 bg-pending-bg px-3 py-2 text-[12.5px] text-ink-2">
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-pending/30 bg-pending-bg px-3 py-2 text-[12.5px] text-ink-2">
                     <span className="min-w-0 flex-1">&ldquo;<span className="font-medium">{newPartyName}</span>&rdquo; is not in your {partyKind}s yet.</span>
                     <Button variant="primary" loading={adding} onClick={quickAdd}><Plus className="size-3.5" /> Add {partyKind}</Button>
                     <Button variant="secondary" onClick={() => setPartyOpen(true)}>Add with GSTIN &amp; address</Button>
@@ -336,7 +332,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
                       <td className="py-2 pr-2"><select value={l.taxRateId} onChange={(e) => setLine(i, { taxRateId: e.target.value })} aria-label={`Item ${i + 1} GST rate`} className={cn(tf, bad(miss && !l.taxRateId))}>{rateOptions(l.taxRateId)}</select></td>
                       <td className="tnum py-2.5 pt-4 text-right font-medium">{formatINR(lc?.total ?? 0)}{lc && Number(lc.taxAmount) > 0 && <div className="text-[11px] font-normal text-faint">incl. GST {formatINR(lc.taxAmount)}</div>}</td>
                       <td className="py-2 pl-1 pt-3">
-                        <button type="button" onClick={() => setF((x) => ({ ...x, lines: x.lines.filter((_, j) => j !== i) }))} disabled={f.lines.length === 1} aria-label={`Remove item ${i + 1}`} title="Remove row" className="grid size-7 place-items-center rounded-md text-faint hover:bg-danger-bg hover:text-danger disabled:opacity-25">
+                        <button type="button" onClick={() => setF((x) => ({ ...x, lines: x.lines.filter((_, j) => j !== i) }))} disabled={f.lines.length === 1} aria-label={`Remove item ${i + 1}`} title="Remove row" className="grid size-7 place-items-center rounded-lg text-faint hover:bg-danger-bg hover:text-danger disabled:opacity-25">
                           <Trash2 className="size-3.5" />
                         </button>
                       </td>
@@ -346,7 +342,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
               </tbody>
             </table>
           </div>
-          <button type="button" onClick={() => set("lines", [...f.lines, { ...blank(), taxRateId: f.lines[f.lines.length - 1]?.taxRateId ?? "" }])} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-line px-3 py-2 text-[13px] font-medium text-ink-2 hover:border-ink-2 hover:bg-canvas">
+          <button type="button" onClick={() => set("lines", [...f.lines, { ...blank(), taxRateId: f.lines[f.lines.length - 1]?.taxRateId ?? "" }])} className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-dashed border-line px-3 py-2 text-[13px] font-medium text-ink-2 hover:border-ink-2 hover:bg-canvas">
             <Plus className="size-4" /> Add row
           </button>
 
@@ -381,7 +377,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
                 <input value={f.additionalCharges === "0" ? "" : f.additionalCharges} onChange={(e) => set("additionalCharges", e.target.value)} inputMode="decimal" placeholder="0.00" aria-label="Additional charges amount" className={cn(tf, "tnum w-28 py-1 text-right", bad(badAmt(f.additionalCharges)))} />
               </div>
               {calc && Number(calc.roundOff) !== 0 && <TSum l="Round off" v={calc.roundOff} />}
-              <div className="mt-2 flex items-baseline justify-between rounded-lg bg-ink px-4 py-3 text-white">
+              <div className="mt-2 flex items-baseline justify-between rounded-xl bg-ink px-4 py-3 text-white">
                 <span className="text-[13px] font-medium">Total</span>
                 <span className="tnum text-[20px] font-semibold">{formatINR(calc?.grandTotal ?? "0")}</span>
               </div>
@@ -390,7 +386,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
         </div>
 
         <AnimatePresence>
-          {errors && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-lg bg-danger-bg px-4 py-2.5 text-[13px] text-danger" role="alert">{errors}</motion.div>}
+          {errors && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-xl bg-danger-bg px-4 py-2.5 text-[13px] text-danger" role="alert">{errors}</motion.div>}
         </AnimatePresence>
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-canvas/90 py-3 backdrop-blur">
           <div className="mr-auto text-[13px] text-muted" aria-live="polite">Total <span className="tnum text-[15px] font-semibold text-ink">{formatINR(calc?.grandTotal ?? "0")}</span></div>
@@ -413,25 +409,19 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
       <div className="space-y-4">
         {mode === "revise" && (
-          <div className="rounded-xl border border-pending/30 bg-pending-bg px-4 py-3 text-[13px] text-ink-2">
+          <div className="rounded-2xl border border-pending/30 bg-pending-bg px-4 py-3 text-[13px] text-ink-2">
             You are revising a finalised invoice. The original stays in the revision history; its journal is reversed and a new one posted. Payments already applied stay linked.
           </div>
         )}
         <Card className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex rounded-lg border border-line p-0.5 text-[13px]">
-              {(["sales", "purchase"] as const).map((t) => (
-                <button key={t} disabled={mode !== "create"} onClick={() => { setPartyText(""); setF((x) => ({ ...x, type: t, partyId: "", number: "" })); }} className={cn("rounded-md px-3 py-1.5 disabled:cursor-not-allowed", f.type === t ? "bg-brand-50 font-medium text-brand" : "text-muted")}>
-                  {t === "sales" ? "Sales invoice" : "Purchase invoice"}
-                </button>
-              ))}
+            <div className="flex">
+              <Segmented disabled={mode !== "create"} value={f.type} onChange={(t) => { setPartyText(""); setF((x) => ({ ...x, type: t, partyId: "", number: "" })); }} options={[{ value: "sales", label: "Sales invoice" }, { value: "purchase", label: "Purchase invoice" }]} />
             </div>
             <div className="flex items-center gap-2 text-[12.5px] text-muted">
               Prices are
-              <div className="flex rounded-lg border border-line p-0.5">
-                {(["exclusive", "inclusive"] as const).map((m) => (
-                  <button key={m} onClick={() => set("pricingMode", m)} className={cn("rounded-md px-2.5 py-1", f.pricingMode === m ? "bg-brand-50 font-medium text-brand" : "")}>{m === "exclusive" ? "GST exclusive" : "GST inclusive"}</button>
-                ))}
+              <div className="flex">
+                <Segmented size="sm" value={f.pricingMode as "exclusive" | "inclusive"} onChange={(m) => set("pricingMode", m)} options={[{ value: "exclusive", label: "GST exclusive" }, { value: "inclusive", label: "GST inclusive" }]} />
               </div>
             </div>
           </div>
@@ -453,7 +443,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
             </Field>
             <Field label="Invoice number" required={f.type === "purchase"} hint={f.type === "sales" ? "Generated automatically; each number is used once" : "As printed on the vendor's invoice"}>
               {f.type === "sales" ? (
-                <div className="flex h-9 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-[13px]">
+                <div className="flex h-9 items-center gap-2 rounded-xl bg-line-soft px-3 text-[13px]">
                   <Lock className="size-3.5 text-faint" />
                   <span className="font-semibold text-ink">{mode === "create" ? data.profile.nextNumber : f.number || data.profile.nextNumber}</span>
                   <span className="ml-auto rounded bg-line-soft px-1.5 py-px text-[10.5px] font-medium text-muted">AUTO</span>
@@ -529,7 +519,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
                                 <Input value={l.hsnSac} onChange={(e) => setLine(i, { hsnSac: e.target.value })} placeholder="Optional" />
                               </LineField>
                             </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2">
                               {priceMissing ? (
                                 <span className={cn("text-[12.5px]", started ? "text-pending" : "text-muted")}>Enter a unit price to calculate this line</span>
                               ) : lc ? (
@@ -586,7 +576,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
 
         <AnimatePresence>
           {errors && (
-            <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-lg bg-danger-bg px-4 py-2.5 text-[13px] text-danger" role="alert">{errors}</motion.div>
+            <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-xl bg-danger-bg px-4 py-2.5 text-[13px] text-danger" role="alert">{errors}</motion.div>
           )}
         </AnimatePresence>
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-canvas/90 px-1 py-3 backdrop-blur">
@@ -649,7 +639,7 @@ function PartyPicker({ text, options, selectedId, kind, onChange }: { text: stri
         }}
       />
       {open && items.length > 0 && (
-        <div role="listbox" className="absolute top-full left-0 z-20 mt-1 max-h-72 w-full min-w-[300px] overflow-auto rounded-lg border border-line bg-surface py-1 shadow-[var(--shadow-pop)]">
+        <div role="listbox" className="absolute top-full left-0 z-20 mt-1 max-h-72 w-full min-w-[300px] overflow-auto rounded-xl bg-surface py-1 shadow-[var(--shadow-pop)]">
           {items.map((it, i) => (
             <button
               key={it.party?.id ?? "new"}
@@ -696,7 +686,7 @@ function SumRow({ l, v }: { l: string; v?: string }) {
   return <div className="flex justify-between text-muted"><span>{l}</span><span className="tnum text-ink-2">{formatINR(v ?? "0")}</span></div>;
 }
 function IconBtn({ children, label, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
-  return <button type="button" aria-label={label} title={label} className="grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-line-soft hover:text-ink disabled:opacity-30" {...p}>{children}</button>;
+  return <button type="button" aria-label={label} title={label} className="grid size-7 place-items-center rounded-lg text-muted transition-colors hover:bg-line-soft hover:text-ink disabled:opacity-30" {...p}>{children}</button>;
 }
 function Row({ l, v, bold }: { l: string; v?: string; bold?: boolean }) {
   return <div className={cn("flex justify-between py-0.5", bold && "border-t border-line pt-1.5 font-semibold")}><span className="text-muted">{l}</span><span className="tnum">{formatINR(v ?? "0")}</span></div>;
@@ -708,7 +698,7 @@ export function InvoicePaper({ f, calc, data, party, supplyType, customNumber, c
   const buyer = f.type === "sales" ? { name: party?.name ?? "Customer", addr: party?.billingAddress ?? "", gstin: party?.gstin, state: party?.state } : { name: p.companyName, addr: p.address, gstin: p.gstin, state: p.state };
   const number = f.type === "sales" && !customNumber ? p.nextNumber : f.number || "—";
   return (
-    <div className={cn("rounded-xl border border-line bg-white shadow-[var(--shadow-card)]", compact ? "p-5 text-[11.5px]" : "p-8 text-[12.5px]")}>
+    <div className={cn("rounded-[22px] bg-white shadow-[var(--shadow-card)]", compact ? "p-5 text-[11.5px]" : "p-8 text-[12.5px]")}>
       <div className="flex items-start justify-between gap-4">
         <div>
           {f.type === "sales" && p.logoDataUrl ? <img src={p.logoDataUrl} alt="" className="mb-2 h-8 w-auto" /> : null}
@@ -723,7 +713,7 @@ export function InvoicePaper({ f, calc, data, party, supplyType, customNumber, c
           <div className="text-muted">Due {fmtDate(f.dueDate)}</div>
         </div>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-4 rounded-lg bg-canvas p-3">
+      <div className="mt-4 grid grid-cols-2 gap-4 rounded-xl bg-canvas p-3">
         <div>
           <div className="text-[10.5px] tracking-wide text-faint uppercase">Bill to</div>
           <div className="font-medium text-ink">{buyer.name}</div>

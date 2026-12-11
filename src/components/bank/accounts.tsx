@@ -68,7 +68,7 @@ function BankCard({ b, canWrite }: { b: Bank; canWrite: boolean }) {
     <Card className="group p-4 transition-shadow hover:shadow-[var(--shadow-pop)]">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <div className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand"><Landmark className="size-4" /></div>
+          <div className="grid size-9 place-items-center rounded-xl bg-brand-50 text-brand"><Landmark className="size-4" /></div>
           <div>
             <div className="text-[14px] font-semibold">{b.nickname}</div>
             <div className="text-[12px] text-muted">{b.bankName} · {b.accountType.replace("_", " ")}</div>
@@ -121,7 +121,7 @@ export function AddBankForm({ banks }: { banks: string[] }) {
   return (
     <form onSubmit={save}>
       <Card className="max-w-3xl p-6">
-        <div className="mb-5 rounded-lg bg-canvas px-4 py-3 text-[12.5px] text-muted">FinLedger never asks for net-banking usernames, passwords, PINs or OTPs. Transactions come only from statements you upload. Account numbers are encrypted and shown masked.</div>
+        <div className="mb-5 rounded-xl bg-canvas px-4 py-3 text-[12.5px] text-muted">FinLedger never asks for net-banking usernames, passwords, PINs or OTPs. Transactions come only from statements you upload. Account numbers are encrypted and shown masked.</div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Bank" required><Select value={f.bankName} onChange={set("bankName")}>{banks.map((b) => <option key={b}>{b}</option>)}</Select></Field>
           {custom ? <Field label="Bank name" required><Input value={f.customBank} onChange={set("customBank")} required /></Field> : <Field label="Branch"><Input value={f.branch} onChange={set("branch")} /></Field>}
@@ -136,7 +136,7 @@ export function AddBankForm({ banks }: { banks: string[] }) {
           <Field label="Opening balance" hint="Negative for overdraft"><Input value={f.openingBalance} onChange={set("openingBalance")} inputMode="decimal" /></Field>
           <Field label="Opening balance date"><Input type="date" value={f.openingBalanceDate} onChange={set("openingBalanceDate")} /></Field>
         </div>
-        {err && <div className="mt-4 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+        {err && <div className="mt-4 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
         <div className="mt-6 flex justify-end gap-2"><ButtonLink href="/bank" variant="ghost">Cancel</ButtonLink><Button type="submit" variant="primary" loading={busy}>Add bank account</Button></div>
       </Card>
     </form>

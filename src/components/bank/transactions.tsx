@@ -45,7 +45,7 @@ export function TransactionsView({ banks, mode, canReconcile }: { banks: { id: s
     { id: "date", header: "Date", cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.txnDate)}</span> },
     { id: "bank", header: "Account", hideable: true, cell: (r) => <span className="text-muted whitespace-nowrap">{r.bankNickname}</span> },
     { id: "desc", header: "Description", cell: (r) => <div className="flex max-w-[400px] items-start gap-2"><span className={cn("mt-0.5 grid size-6 shrink-0 place-items-center rounded-full", r.direction === "credit" ? "bg-paid text-white" : "bg-danger text-white")} title={r.direction === "credit" ? "Money in" : "Money out"}>{r.direction === "credit" ? <ArrowDownLeft className="size-3.5" /> : <ArrowUpRight className="size-3.5" />}</span><div className="min-w-0"><div className="truncate" title={r.description}>{r.description}</div>{(r.utr || r.reference || r.chequeNumber) && <div className="truncate font-mono text-[11px] text-faint">{r.utr ?? r.reference ?? `Chq ${r.chequeNumber}`}</div>}</div></div> },
-    { id: "cat", header: "Category", hideable: true, cell: (r) => <span className="whitespace-nowrap rounded-md bg-white/80 px-2 py-0.5 text-[12px] text-ink-2 ring-1 ring-line">{CATEGORY_LABEL[r.category] ?? r.category}</span> },
+    { id: "cat", header: "Category", hideable: true, cell: (r) => <span className="whitespace-nowrap rounded-lg bg-white/80 px-2 py-0.5 text-[12px] text-ink-2 ring-1 ring-line">{CATEGORY_LABEL[r.category] ?? r.category}</span> },
     { id: "debit", header: "Debit", align: "right", cell: (r) => (r.direction === "debit" ? <span className="tnum whitespace-nowrap font-semibold text-danger">−{formatINR(r.amount)}</span> : "") },
     { id: "credit", header: "Credit", align: "right", cell: (r) => (r.direction === "credit" ? <span className="tnum whitespace-nowrap font-semibold text-paid">+{formatINR(r.amount)}</span> : "") },
     { id: "bal", header: "Balance", align: "right", hideable: true, defaultHidden: mode === "open", cell: (r) => <span className="tnum text-muted">{r.runningBalance ? formatINR(r.runningBalance) : "—"}</span> },
@@ -55,7 +55,7 @@ export function TransactionsView({ banks, mode, canReconcile }: { banks: { id: s
   return (
     <>
       {mode === "open" && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[12.5px] text-muted">
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[12.5px] text-muted shadow-[var(--shadow-card)]">
           <Sparkles className="size-4 text-brand" />
           Matches are scored on invoice number, party name, amount, reference history and date. Only near-certain matches are applied automatically; amount alone is never enough.
         </div>
@@ -125,11 +125,11 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
   const remaining = D(d?.remaining ?? 0);
   return (
     <Sheet open={!!id} onClose={onClose} title={t ? <span className={cn("tnum", credit ? "text-paid" : "text-danger")}>{credit ? "+" : "−"}{formatINR(t.amount)}</span> : "Transaction"} subtitle={t ? `${fmtDate(t.txnDate)} · ${t.bankNickname}` : undefined}>
-      {err && <div className="rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
-      {!d && !err && <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-lg" />)}</div>}
+      {err && <div className="rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+      {!d && !err && <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-xl" />)}</div>}
       {d && t && (
         <div className="space-y-5">
-          <div className="rounded-xl border border-line bg-canvas p-4 text-[13px]">
+          <div className="rounded-2xl bg-line-soft p-4 text-[13px]">
             <div className="break-words text-ink">{t.description}</div>
             <dl className="mt-3 grid grid-cols-2 gap-y-1 text-[12.5px]">
               <dt className="text-muted">Reference / UTR</dt><dd className="font-mono">{t.utr ?? t.reference ?? t.chequeNumber ?? "—"}</dd>
@@ -150,18 +150,18 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
 
           {canReconcile && remaining.gt(0) && (
             <div>
-              <div className="mb-3 flex gap-1 rounded-lg bg-canvas p-1 text-[12.5px]">
+              <div className="mb-3 flex gap-1 rounded-xl bg-canvas p-1 text-[12.5px]">
                 {([["suggested", `Suggested (${d.candidates.length})`], ["manual", credit ? "Match invoices" : "Match bills"], ["other", "Other"]] as const).map(([k, l]) => (
-                  <button key={k} onClick={() => setTab(k)} className={cn("flex-1 rounded-md px-2 py-1.5", tab === k ? "bg-surface font-medium shadow-sm" : "text-muted")}>{l}</button>
+                  <button key={k} onClick={() => setTab(k)} className={cn("flex-1 rounded-lg px-2 py-1.5", tab === k ? "bg-surface font-medium shadow-sm" : "text-muted")}>{l}</button>
                 ))}
               </div>
               <AnimatePresence mode="wait">
                 <motion.div key={tab} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                   {tab === "suggested" && (
-                    d.candidates.length === 0 ? <div className="rounded-lg border border-dashed border-line p-6 text-center text-[13px] text-muted">No confident matches. Use manual matching instead.</div> : (
+                    d.candidates.length === 0 ? <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">No confident matches. Use manual matching instead.</div> : (
                       <div className="space-y-2.5">
                         {d.candidates.map((c, i) => (
-                          <div key={i} className="rounded-xl border border-line p-3.5">
+                          <div key={i} className="rounded-2xl border border-line p-3.5">
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <div className="text-[13.5px] font-medium">{c.kind === "transfer" ? "Internal transfer" : c.kind === "payment" ? `Recorded payment · ${c.partyName ?? ""}` : c.partyName}</div>
@@ -189,7 +189,7 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
               </AnimatePresence>
             </div>
           )}
-          {remaining.lte(0) && <div className="flex items-center gap-2 rounded-lg bg-paid-bg px-3 py-2.5 text-[13px] text-paid"><CheckCircle2 className="size-4" /> Fully reconciled</div>}
+          {remaining.lte(0) && <div className="flex items-center gap-2 rounded-xl bg-paid-bg px-3 py-2.5 text-[13px] text-paid"><CheckCircle2 className="size-4" /> Fully reconciled</div>}
         </div>
       )}
     </Sheet>
@@ -210,7 +210,7 @@ function RecordRow({ r, canReconcile, onDone }: { r: Rec; canReconcile: boolean;
   const n = (r.details?.allocations as unknown[] | undefined)?.length ?? 0;
   const nums = n ? `${n} invoice${n > 1 ? "s" : ""}` : "";
   return (
-    <div className={cn("rounded-lg border border-line p-3 text-[12.5px]", r.status !== "active" && "opacity-60")}>
+    <div className={cn("rounded-xl border border-line p-3 text-[12.5px]", r.status !== "active" && "opacity-60")}>
       <div className="flex items-center justify-between">
         <span className="font-medium">{label[r.kind] ?? r.kind}{nums ? ` · ${nums}` : ""}</span>
         <span className="tnum font-medium">{formatINR(r.amount)}</span>
@@ -259,7 +259,7 @@ function ManualMatch({ txn, remaining, busy, onSubmit }: { txn: Txn; remaining: 
   return (
     <div className="space-y-3">
       <div className="relative"><Search className="absolute top-2.5 left-3 size-3.5 text-faint" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search open ${type === "sales" ? "invoices" : "bills"} by number, party or amount`} className="pl-8" /></div>
-      <div className="max-h-[300px] divide-y divide-line-soft overflow-y-auto rounded-lg border border-line">
+      <div className="max-h-[300px] divide-y divide-line-soft overflow-y-auto rounded-xl border border-line">
         {invs === null && <div className="p-4 text-[13px] text-muted">Loading…</div>}
         {invs?.length === 0 && <div className="p-4 text-[13px] text-muted">No open {type === "sales" ? "sales invoices" : "purchase invoices"} found.</div>}
         {invs?.map((i) => {
@@ -281,7 +281,7 @@ function ManualMatch({ txn, remaining, busy, onSubmit }: { txn: Txn; remaining: 
           </Select>
         </Field>
       )}
-      <div className="space-y-1 rounded-lg bg-canvas p-3 text-[12.5px]">
+      <div className="space-y-1 rounded-xl bg-canvas p-3 text-[12.5px]">
         <div className="flex justify-between"><span className="text-muted">Bank amount left</span><span className="tnum">{formatINR(remaining)}</span></div>
         <div className="flex justify-between"><span className="text-muted">Allocated</span><span className="tnum">{formatINR(total)}</span></div>
         <div className={cn("flex justify-between border-t border-line pt-1 font-medium", left.lt(0) && "text-danger")}><span>{left.gt(0) ? (partyId ? "Kept as unapplied credit" : "Remains unreconciled") : left.lt(0) ? "Over-allocated" : "Remaining"}</span><span className="tnum">{formatINR(left.abs())}</span></div>
@@ -306,7 +306,7 @@ function OtherPosting({ txn, banks, busy, onSubmit }: { txn: Txn; banks: { id: s
       <div className="grid gap-2 sm:grid-cols-2">
         {options.map(([k, l]) => <Button key={k} variant="secondary" loading={busy === k} onClick={() => onSubmit(k, { kind: k, note })}>Post as {l.toLowerCase()}</Button>)}
       </div>
-      <div className="rounded-xl border border-line p-3.5">
+      <div className="rounded-2xl border border-line p-3.5">
         <div className="flex items-center gap-2 text-[13px] font-medium"><ArrowLeftRight className="size-4 text-muted" /> Transfer between own accounts</div>
         <p className="mt-1 text-[12px] text-muted">Moves money between your bank accounts. It is not income or expense and is excluded from cash-flow totals. The other leg is matched when that account&apos;s statement is imported.</p>
         <div className="mt-3 flex gap-2">

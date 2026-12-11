@@ -8,7 +8,8 @@ import { cn } from "@/lib/cn";
 import { D, formatINR, parseAmount } from "@/lib/money";
 import { apiFetch } from "@/lib/client";
 import { todayISO, type PaymentStatus } from "@/lib/status";
-import { Badge, Button, ButtonLink, Card, CardHeader, Dialog, Field, Input, InvoiceStatusCell, Select, StatusBadge, Textarea, useToast } from "../ui";
+import { motion } from "motion/react";
+import { AnimatedAmount, Badge, Button, ButtonLink, Card, CardHeader, Dialog, Field, Input, InvoiceStatusCell, Select, Stagger, staggerItem, StatusBadge, Textarea, useToast } from "../ui";
 import { fmtDate } from "../accounts/accounts-view";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -85,15 +86,15 @@ export function InvoiceDetail({ d, credits, history, banks, perms, draftEditor }
         </div>
       </div>
 
-      {i.state === "cancelled" && <div className="rounded-xl border border-danger/20 bg-danger-bg px-4 py-3 text-[13px] text-ink-2"><span className="font-medium text-danger">Cancelled</span> on {fmtDate(String(i.cancelledAt).slice(0, 10))}: {i.cancelReason}. Its journal entries were reversed; the record is kept for audit.</div>}
+      {i.state === "cancelled" && <div className="rounded-2xl border border-danger/20 bg-danger-bg px-4 py-3 text-[13px] text-ink-2"><span className="font-medium text-danger">Cancelled</span> on {fmtDate(String(i.cancelledAt).slice(0, 10))}: {i.cancelReason}. Its journal entries were reversed; the record is kept for audit.</div>}
 
       {draftEditor ?? (<>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Invoice total" value={i.grandTotal} />
-        <Stat label="GST" value={i.taxTotal} sub={`Taxable ${formatINR(i.taxableTotal)}`} />
-        <Stat label={sales ? "Received" : "Paid"} value={d.amountPaid} sub={D(d.amountCredited).gt(0) ? `+ ${formatINR(d.amountCredited)} credited` : undefined} tone="text-paid" />
-        <Stat label="Outstanding" value={d.status.outstanding} tone={d.status.overdue ? "text-overdue" : outstanding.gt(0) ? "text-pending" : "text-faint"} />
-      </div>
+      <Stagger className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Invoice total" value={i.grandTotal} dark />
+        <Stat label="GST" value={i.taxTotal} sub={`Taxable ${formatINR(i.taxableTotal)}`} bg="bg-[#ede8fd]" tone="text-[#6d28d9]" />
+        <Stat label={sales ? "Received" : "Paid"} value={d.amountPaid} sub={D(d.amountCredited).gt(0) ? `+ ${formatINR(d.amountCredited)} credited` : undefined} bg="bg-[#dcf2e3]" tone="text-paid" />
+        <Stat label="Outstanding" value={d.status.outstanding} bg={d.status.overdue ? "bg-[#fde6d6]" : outstanding.gt(0) ? "bg-[#fbefd2]" : "bg-surface"} tone={d.status.overdue ? "text-overdue" : outstanding.gt(0) ? "text-[#8a5f05]" : "text-faint"} />
+      </Stagger>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
@@ -223,7 +224,7 @@ export function InvoiceDetail({ d, credits, history, banks, perms, draftEditor }
             {d.documents.length === 0 ? <div className="px-5 pb-4 text-[13px] text-muted">No files attached.</div> : (
               <ul className="px-3 pb-3">
                 {d.documents.map((doc) => (
-                  <li key={doc.id}><button onClick={() => openDoc(doc.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-canvas"><Paperclip className="size-3.5 text-muted" /><span className="truncate">{doc.fileName}</span><span className="ml-auto text-[11.5px] text-faint">{Math.ceil(doc.sizeBytes / 1024)} KB</span></button></li>
+                  <li key={doc.id}><button onClick={() => openDoc(doc.id)} className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-[13px] hover:bg-canvas"><Paperclip className="size-3.5 text-muted" /><span className="truncate">{doc.fileName}</span><span className="ml-auto text-[11.5px] text-faint">{Math.ceil(doc.sizeBytes / 1024)} KB</span></button></li>
                 ))}
               </ul>
             )}
@@ -267,13 +268,13 @@ export function InvoiceDetail({ d, credits, history, banks, perms, draftEditor }
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+function Stat({ label, value, sub, tone, bg, dark }: { label: string; value: string; sub?: string; tone?: string; bg?: string; dark?: boolean }) {
   return (
-    <Card className="p-4">
-      <div className="text-[12px] text-muted">{label}</div>
-      <div className={cn("tnum mt-1.5 text-[20px] font-semibold tracking-tight", tone)}>{formatINR(value)}</div>
-      {sub && <div className="mt-0.5 text-[11.5px] text-faint">{sub}</div>}
-    </Card>
+    <motion.div variants={staggerItem} className={cn("tile-lift rounded-[22px] p-5", dark ? "bg-brand" : bg ?? "bg-surface")}>
+      <div className={cn("text-[13px] font-medium", dark ? "text-white/60" : "text-ink-2")}>{label}</div>
+      <AnimatedAmount value={value} className={cn("mt-2 block text-[26px] leading-tight font-bold tracking-[-0.03em]", dark ? "text-[#86efac]" : tone)} />
+      {sub && <div className={cn("mt-1 text-[12.5px]", dark ? "text-white/50" : "text-muted")}>{sub}</div>}
+    </motion.div>
   );
 }
 function Line({ l, v, bold }: { l: string; v: string; bold?: boolean }) {
@@ -293,12 +294,12 @@ function MoreMenu({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative" ref={ref}>
       <Button variant="secondary" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>More</Button>
-      {open && <div role="menu" className="absolute right-0 z-20 mt-1.5 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-[var(--shadow-pop)]" onClick={() => setOpen(false)}>{items}</div>}
+      {open && <div role="menu" className="absolute right-0 z-20 mt-1.5 w-56 rounded-2xl bg-surface p-1.5 shadow-[var(--shadow-pop)]" onClick={() => setOpen(false)}>{items}</div>}
     </div>
   );
 }
 function MenuItem({ icon: Icon, children, onClick, danger }: { icon: React.ElementType; children: React.ReactNode; onClick: () => void; danger?: boolean }) {
-  return <button role="menuitem" onClick={onClick} className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-canvas", danger ? "text-danger" : "text-ink-2")}><Icon className="size-4 opacity-70" />{children}</button>;
+  return <button role="menuitem" onClick={onClick} className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] hover:bg-canvas", danger ? "text-danger" : "text-ink-2")}><Icon className="size-4 opacity-70" />{children}</button>;
 }
 
 function ReasonDialog({ open, onClose, title, description, confirm, onConfirm, danger, busy }: { open: boolean; onClose: () => void; title: string; description: string; confirm: string; onConfirm: (reason: string) => void; danger?: boolean; busy?: boolean }) {
@@ -363,12 +364,12 @@ function PaymentDialog({ open, onClose, invoice, outstanding, banks, onDone }: {
         <Field label="Reference / UTR" className="sm:col-span-2"><Input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder="Helps match the bank statement line later" /></Field>
         <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
       </div>
-      <div className="mt-4 space-y-1 rounded-lg bg-canvas p-3 text-[13px]">
+      <div className="mt-4 space-y-1 rounded-xl bg-canvas p-3 text-[13px]">
         <div className="flex justify-between"><span className="text-muted">Applied to this invoice</span><span className="tnum">{formatINR(applied)}</span></div>
         {excess.gt(0) && <div className="flex justify-between text-partial"><span>Excess kept as unapplied credit</span><span className="tnum">{formatINR(excess)}</span></div>}
         <div className="flex justify-between border-t border-line pt-1 font-medium"><span>Outstanding after</span><span className="tnum">{formatINR(after)}</span></div>
       </div>
-      {err && <div className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+      {err && <div className="mt-3 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
     </Dialog>
   );
 }

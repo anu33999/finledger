@@ -53,7 +53,7 @@ export function PartyDialog({ open, onClose, kind, onCreated, initialName }: { o
         <Field label="Country"><Input value={f.country} onChange={set("country")} /></Field>
         <Field label="Billing address" className="sm:col-span-2"><Textarea rows={2} value={f.billingAddress} onChange={set("billingAddress")} /></Field>
       </div>
-      {err && <div className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+      {err && <div className="mt-3 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
     </Dialog>
   );
 }

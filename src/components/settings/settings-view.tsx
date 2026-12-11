@@ -71,7 +71,7 @@ export function ProfileForm({ profile, canEdit }: { profile: any; canEdit: boole
           </div>
         </Card>
       </fieldset>
-      {err && <div className="mt-4 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+      {err && <div className="mt-4 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
       {canEdit && <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" loading={busy}>Save profile</Button></div>}
     </form>
   );
@@ -98,7 +98,7 @@ export function AppSettingsForm({ settings, canEdit }: { settings: any; canEdit:
           </div>
           <p className="mt-2 text-[12px] text-faint">Changes apply to invoices created or finalised afterwards. Finalised invoices keep their stored figures.</p>
         </div>
-        {err && <div className="rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+        {err && <div className="rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
         {canEdit && <div className="flex justify-end"><Button variant="primary" loading={busy} onClick={() => save(f)}>Save preferences</Button></div>}
       </fieldset>
     </Card>
@@ -149,7 +149,7 @@ export function MembersPanel({ members, me, canManage, roles }: { members: any[]
           <Field label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{Object.entries(roles).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
           <Field label="Temporary password" hint="At least 10 characters"><Input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" /></Field>
         </div>
-        {err && <div className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
+        {err && <div className="mt-3 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
       </Dialog>
     </div>
   );
@@ -171,7 +171,7 @@ export function PeriodsPanel({ periods, canLock }: { periods: any[]; canLock: bo
       <CardHeader title="Financial periods" description="Lock a month after it is closed. Nothing dated in a locked period can be created, changed, reversed or reconciled until it is unlocked." />
       <div className="grid gap-2 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-4">
         {periods.map((p) => (
-          <div key={p.id} className="flex items-center justify-between rounded-lg border border-line px-3 py-2.5">
+          <div key={p.id} className="flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
             <div>
               <div className="text-[13px] font-medium">{p.label}</div>
               <div className="text-[11.5px] text-faint">{fmtDate(p.startDate)} – {fmtDate(p.endDate)}</div>

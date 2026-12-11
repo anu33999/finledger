@@ -29,8 +29,8 @@ export function AuditView({ rows }: { rows: Row[] }) {
       </Card>
       {open && (
         <Card className="mt-4 grid gap-4 p-5 md:grid-cols-2">
-          <div><div className="mb-1 text-[12px] font-medium text-muted">Before</div><pre className="max-h-80 overflow-auto rounded-lg bg-canvas p-3 text-[11.5px]">{JSON.stringify(open.before, null, 2) ?? "—"}</pre></div>
-          <div><div className="mb-1 text-[12px] font-medium text-muted">After</div><pre className="max-h-80 overflow-auto rounded-lg bg-canvas p-3 text-[11.5px]">{JSON.stringify(open.after, null, 2) ?? "—"}</pre></div>
+          <div><div className="mb-1 text-[12px] font-medium text-muted">Before</div><pre className="max-h-80 overflow-auto rounded-xl bg-canvas p-3 text-[11.5px]">{JSON.stringify(open.before, null, 2) ?? "—"}</pre></div>
+          <div><div className="mb-1 text-[12px] font-medium text-muted">After</div><pre className="max-h-80 overflow-auto rounded-xl bg-canvas p-3 text-[11.5px]">{JSON.stringify(open.after, null, 2) ?? "—"}</pre></div>
         </Card>
       )}
     </>
