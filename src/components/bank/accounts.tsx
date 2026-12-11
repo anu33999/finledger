@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { D, formatINR } from "@/lib/money";
 import { apiFetch } from "@/lib/client";
 import { todayISO } from "@/lib/status";
-import { Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Field, Input, Select, Stagger, staggerItem, useToast } from "../ui";
+import { Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Field, Input, Select, useToast } from "../ui";
 import { fmtDate } from "../accounts/accounts-view";
 import { BankCalendar } from "./bank-calendar";
 import { accountNumberError, findBank, GENERIC_LENGTH, ifscError, lengthText } from "@/lib/banks";
@@ -17,16 +17,17 @@ import { accountNumberError, findBank, GENERIC_LENGTH, ifscError, lengthText } f
 type Bank = { id: string; bankName: string; holderName: string; nickname: string; masked: string; ifsc: string; branch: string; accountType: string; currency: string; openingBalance: string; openingBalanceDate: string; totalCredits: string; totalDebits: string; balance: string; unreconciled: number; txnCount: number; lastTxnDate: string | null; lastStatementAt: string | null };
 type Stmt = { id: string; bankAccountId: string; fileName: string; status: string; periodFrom: string | null; periodTo: string | null; importedCount: number; duplicateCount: number; reviewCount: number; failedCount: number; detectedCount: number; importedAt: string | null; validation: { ok?: boolean; checks?: { label: string; ok: boolean; detail: string }[] } | null };
 
-export function BankAccounts({ banks, statements, canWrite }: { banks: Bank[]; statements: Stmt[]; canWrite: boolean }) {
+export function BankAccounts({ banks, statements, canWrite, initialBank }: { banks: Bank[]; statements: Stmt[]; canWrite: boolean; initialBank?: string }) {
   if (!banks.length)
     return <Card><EmptyState icon={Landmark} title="No bank accounts yet" body="Add the accounts you receive and pay from. Statements, balances and reconciliation are tracked per account." action={canWrite && <ButtonLink href="/bank?tab=add" variant="primary"><Plus className="size-4" /> Add bank account</ButtonLink>} /></Card>;
-  return <BankAccountsBody banks={banks} statements={statements} canWrite={canWrite} />;
+  return <BankAccountsBody banks={banks} statements={statements} canWrite={canWrite} initialBank={initialBank} />;
 }
 
-function BankAccountsBody({ banks, statements, canWrite }: { banks: Bank[]; statements: Stmt[]; canWrite: boolean }) {
-  const [pick, setPick] = React.useState("");
-  const shown = pick ? banks.filter((b) => b.id === pick) : banks;
-  const total = shown.reduce((n, b) => n.plus(b.balance), D(0));
+function BankAccountsBody({ banks, statements, canWrite, initialBank }: { banks: Bank[]; statements: Stmt[]; canWrite: boolean; initialBank?: string }) {
+  // One account at a time keeps the left column the same height however many banks are added.
+  const [pick, setPick] = React.useState(banks.some((b) => b.id === initialBank) ? initialBank! : banks[0]?.id ?? "");
+  const current = banks.find((b) => b.id === pick);
+  const total = (current ? [current] : banks).reduce((n, b) => n.plus(b.balance), D(0));
   const stmts = pick ? statements.filter((x) => x.bankAccountId === pick) : statements;
   return (
     <div className="space-y-4">
@@ -34,8 +35,8 @@ function BankAccountsBody({ banks, statements, canWrite }: { banks: Bank[]; stat
         <label className="flex items-center gap-2.5">
           <span className="text-[13px] font-medium text-ink-2">Bank</span>
           <Select value={pick} onChange={(e) => setPick(e.target.value)} className="min-w-[260px]" aria-label="Choose a bank account">
-            <option value="">All banks ({banks.length})</option>
             {banks.map((b) => <option key={b.id} value={b.id}>{b.nickname} · {b.bankName} {b.masked}</option>)}
+            {banks.length > 1 && <option value="">All banks ({banks.length}): summary</option>}
           </Select>
         </label>
         <div className="ml-auto text-right leading-tight">
@@ -43,10 +44,20 @@ function BankAccountsBody({ banks, statements, canWrite }: { banks: Bank[]; stat
           <div className={cn("tnum text-[18px] font-semibold", total.isNegative() && "text-overdue")}>{formatINR(total.toFixed(2))}</div>
         </div>
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <Stagger key={pick || "all"} className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
-          {shown.map((b) => <motion.div key={b.id} variants={staggerItem}><BankCard b={b} canWrite={canWrite} /></motion.div>)}
-        </Stagger>
+      <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="flex min-h-0 flex-col gap-3">
+          <motion.div key={pick || "all"} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 320, damping: 30 }}>
+            {current ? <BankCard b={current} canWrite={canWrite} /> : null}
+          </motion.div>
+          {/* The list takes whatever height is left beside the calendar and scrolls, so more banks never stretch the page. */}
+          {(banks.length > 1 || !current) && (
+            <div className={cn("relative min-h-[150px]", current ? "flex-1" : "flex-1 lg:min-h-[420px]")}>
+              <div className="lg:absolute lg:inset-0">
+                <BanksSummary banks={current ? banks.filter((b) => b.id !== current.id) : banks} title={current ? "Other accounts" : `All ${banks.length} accounts`} onPick={setPick} />
+              </div>
+            </div>
+          )}
+        </div>
         <BankCalendar compact bankId={pick} banks={banks.map((b) => ({ id: b.id, label: `${b.nickname} ${b.masked}` }))} />
       </div>
       <Card>
@@ -75,6 +86,27 @@ function BankAccountsBody({ banks, statements, canWrite }: { banks: Bank[]; stat
         )}
       </Card>
     </div>
+  );
+}
+
+/** "All banks": one short row per account, so the column stays compact. Clicking a row opens that account. */
+function BanksSummary({ banks, onPick, title }: { banks: Bank[]; onPick: (id: string) => void; title: string }) {
+  return (
+    <Card className="flex h-full flex-col p-2">
+      <div className="px-3 pt-2 pb-1 text-[12px] font-medium text-muted">{title}</div>
+      <div className="max-h-[320px] min-h-0 flex-1 overflow-y-auto lg:max-h-none">
+        {banks.map((b) => (
+          <button key={b.id} type="button" onClick={() => onPick(b.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-canvas">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand"><Landmark className="size-3.5" /></span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[13px] font-semibold">{b.nickname}</span>
+              <span className="block truncate text-[11.5px] text-muted">{b.bankName} {b.masked}{b.unreconciled > 0 ? ` · ${b.unreconciled} to reconcile` : ""}</span>
+            </span>
+            <span className={cn("tnum text-[13px] font-semibold", Number(b.balance) < 0 && "text-overdue")}>{formatINR(b.balance)}</span>
+          </button>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -151,9 +183,10 @@ export function AddBankForm({ banks }: { banks: string[] }) {
     setBusy(true);
     setErr(null);
     try {
-      await apiFetch("/api/bank/accounts", { method: "POST", json: { ...f, bankName: custom ? f.customBank : f.bankName, nickname: f.nickname || `${custom ? f.customBank : f.bankName} ${f.accountNumber.slice(-4)}` } });
+      const row = await apiFetch<{ id?: string }>("/api/bank/accounts", { method: "POST", json: { ...f, bankName: custom ? f.customBank : f.bankName, nickname: f.nickname || `${custom ? f.customBank : f.bankName} ${f.accountNumber.slice(-4)}` } });
       toast({ tone: "success", title: "Bank account added", body: "An opening balance entry was posted to the ledger." });
-      router.push("/bank");
+      // Open the accounts tab on the bank just added.
+      router.push(row?.id ? `/bank?bank=${row.id}` : "/bank");
       router.refresh();
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };

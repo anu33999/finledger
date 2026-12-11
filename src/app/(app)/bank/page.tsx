@@ -38,7 +38,7 @@ export default async function BankPage({ searchParams }: { searchParams: SP }) {
           </>
         )}
       />
-      {tab === "accounts" && <BankAccounts banks={plain} statements={JSON.parse(JSON.stringify(statements))} canWrite={write} />}
+      {tab === "accounts" && <BankAccounts banks={plain} statements={JSON.parse(JSON.stringify(statements))} canWrite={write} initialBank={one(sp.bank)} />}
       {tab === "add" && write && <AddBankForm banks={INDIAN_BANKS} />}
       {tab === "upload" && write && <StatementUpload banks={opts} />}
       {tab === "calendar" && <BankCalendar banks={opts} />}
