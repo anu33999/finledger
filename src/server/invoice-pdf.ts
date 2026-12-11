@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import type { Seller } from "./sellers";
 import { D } from "@/lib/money";
 import { ascii, fmt } from "./exports";
 import type { getInvoice } from "./invoices";
@@ -6,7 +7,7 @@ import * as t from "@/db/schema";
 
 type Detail = Awaited<ReturnType<typeof getInvoice>>;
 
-export async function invoicePdf(d: Detail, profile: typeof t.businessProfiles.$inferSelect) {
+export async function invoicePdf(d: Detail, profile: Seller) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);

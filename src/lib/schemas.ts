@@ -41,6 +41,7 @@ export const invoiceInput = z.object({
   number: z.string().trim().max(60).optional().nullable(), // empty = auto for sales
   partyId: z.string().uuid().optional().nullable(),
   newParty: partyInput.optional().nullable(),
+  sellerProfileId: z.string().uuid().optional().nullable(), // sales: which business issues it; empty = main
   issueDate: dateStr,
   dueDate: dateStr,
   poNumber: optText,

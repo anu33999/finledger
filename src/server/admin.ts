@@ -80,12 +80,17 @@ const letterheadInput = z
   .nullable();
 
 /** Save (or remove, with null) the letterhead every sales invoice is drawn on. */
-export async function updateLetterhead(ctx: Ctx, raw: unknown) {
+export async function updateLetterhead(ctx: Ctx, raw: unknown, sellerId?: string | null) {
   requirePerm(ctx, "settings.manage");
   const lh = parseOrThrow(letterheadInput, raw);
   const value = lh ? { ...lh, updatedAt: new Date().toISOString() } : null;
-  await ctx.db.update(t.businessProfiles).set({ letterhead: value, updatedAt: new Date() }).where(eq(t.businessProfiles.orgId, ctx.orgId));
-  await audit(ctx.db, ctx, lh ? "letterhead.update" : "letterhead.remove", "business_profile", ctx.orgId, { after: lh ? { mode: lh.mode, top: lh.top, bottom: lh.bottom, fileName: lh.fileName } : null });
+  if (sellerId) {
+    const { setSellerLetterhead } = await import("./sellers");
+    await setSellerLetterhead(ctx, sellerId, value);
+  } else {
+    await ctx.db.update(t.businessProfiles).set({ letterhead: value, updatedAt: new Date() }).where(eq(t.businessProfiles.orgId, ctx.orgId));
+  }
+  await audit(ctx.db, ctx, lh ? "letterhead.update" : "letterhead.remove", sellerId ? "seller_profile" : "business_profile", sellerId ?? ctx.orgId, { after: lh ? { mode: lh.mode, top: lh.top, bottom: lh.bottom, fileName: lh.fileName } : null });
   return { letterhead: value };
 }
 
@@ -93,6 +98,8 @@ export async function updateProfile(ctx: Ctx, raw: unknown) {
   requirePerm(ctx, "settings.manage");
   const p = parseOrThrow(profileInput, raw);
   const { isUTForGST } = await import("@/lib/tax");
+  const { assertPrefixFree } = await import("./sellers");
+  await assertPrefixFree(ctx.db, ctx.orgId, p.invoicePrefix, "main");
   const [before] = await ctx.db.select().from(t.businessProfiles).where(eq(t.businessProfiles.orgId, ctx.orgId));
   const [row] = await ctx.db.update(t.businessProfiles).set({ ...p, stateIsUT: isUTForGST(p.state), updatedAt: new Date() }).where(eq(t.businessProfiles.orgId, ctx.orgId)).returning();
   await audit(ctx.db, ctx, "profile.update", "business_profile", ctx.orgId, { before: { ...before, logoDataUrl: undefined, letterhead: undefined }, after: { ...row, logoDataUrl: undefined, letterhead: undefined } });

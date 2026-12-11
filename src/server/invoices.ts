@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Executor, Tx } from "@/db/client";
+import { getSeller, nextSellerNumber } from "./sellers";
 import * as t from "@/db/schema";
 import { D, Decimal, round2, sum, toMoney } from "@/lib/money";
 import { calculateInvoice, isUTForGST, supplyTypeFor, type RateSnapshot } from "@/lib/tax";
@@ -76,14 +77,6 @@ async function loadInvoiceForUpdate(tx: Tx, ctx: Ctx, id: string) {
   return rows[0];
 }
 
-async function nextSalesNumber(tx: Tx, orgId: string) {
-  const [p] = await tx
-    .update(t.businessProfiles)
-    .set({ nextInvoiceSeq: sql`${t.businessProfiles.nextInvoiceSeq} + 1` })
-    .where(eq(t.businessProfiles.orgId, orgId))
-    .returning({ prefix: t.businessProfiles.invoicePrefix, seq: t.businessProfiles.nextInvoiceSeq });
-  return `${p.prefix}${String(p.seq - 1).padStart(4, "0")}`;
-}
 
 export function invoiceFingerprint(i: { type: string; numberNormalised: string; partyKey: string; issueDate: string; grandTotal: string; currency: string }) {
   return sha256([i.type, i.numberNormalised, i.partyKey, i.issueDate, D(i.grandTotal).toFixed(2), i.currency].join("|"));
@@ -110,7 +103,13 @@ export async function saveInvoice(ctx: Ctx, raw: InvoiceInput, opts: SaveOptions
     const [party] = await tx.select().from(t.parties).where(and(eq(t.parties.id, partyId), eq(t.parties.orgId, ctx.orgId)));
     if (!party) throw badRequest("Customer/vendor not found");
 
-    const [profile] = await tx.select().from(t.businessProfiles).where(eq(t.businessProfiles.orgId, ctx.orgId));
+    const sellerProfileId = input.type === "sales" ? input.sellerProfileId ?? null : null;
+    if (sellerProfileId) {
+      const [sp] = await tx.select({ archivedAt: t.sellerProfiles.archivedAt }).from(t.sellerProfiles).where(and(eq(t.sellerProfiles.id, sellerProfileId), eq(t.sellerProfiles.orgId, ctx.orgId)));
+      if (!sp) throw badRequest("Business profile not found");
+      if (sp.archivedAt && !opts.id) throw badRequest("That business profile is archived. Pick another one.");
+    }
+    const profile = await getSeller(tx, ctx.orgId, sellerProfileId);
     const [settings] = await tx.select().from(t.applicationSettings).where(eq(t.applicationSettings.orgId, ctx.orgId));
     const rates = await rateSnapshots(tx, ctx.orgId, input.lines.map((l) => l.taxRateId), input.issueDate);
 
@@ -133,6 +132,7 @@ export async function saveInvoice(ctx: Ctx, raw: InvoiceInput, opts: SaveOptions
     const header = {
       type: input.type,
       partyId,
+      sellerProfileId,
       issueDate: input.issueDate,
       dueDate: input.dueDate,
       poNumber: input.poNumber,
@@ -168,7 +168,7 @@ export async function saveInvoice(ctx: Ctx, raw: InvoiceInput, opts: SaveOptions
         await tx.update(t.invoices).set({ ...header, number, numberNormalised: normaliseInvoiceNumber(number) }).where(eq(t.invoices.id, invoiceId));
         await tx.delete(t.invoiceItems).where(eq(t.invoiceItems.invoiceId, invoiceId));
       } else {
-        if (!number) number = await nextSalesNumber(tx, ctx.orgId);
+        if (!number) number = await nextSellerNumber(tx, ctx.orgId, sellerProfileId);
         const [row] = await tx
           .insert(t.invoices)
           .values({ ...header, orgId: ctx.orgId, number, numberNormalised: normaliseInvoiceNumber(number), source: opts.source ?? "created", createdBy: ctx.userId })

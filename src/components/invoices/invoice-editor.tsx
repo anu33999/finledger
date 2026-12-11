@@ -23,12 +23,16 @@ const badAmt = (v: string) => cleanAmt(v) !== "" && !isAmt(v);
 
 export type Line = { key: string; name: string; description: string; hsnSac: string; quantity: string; unit: string; unitPrice: string; discount: string; taxRateId: string };
 export type EditorInitial = {
-  type: "sales" | "purchase"; number: string; partyId: string; issueDate: string; dueDate: string; poNumber: string; reference: string; paymentTerms: string;
+  type: "sales" | "purchase"; number: string; partyId: string; sellerProfileId?: string; issueDate: string; dueDate: string; poNumber: string; reference: string; paymentTerms: string;
   notes: string; terms: string; pricingMode: "exclusive" | "inclusive"; placeOfSupply: string; additionalCharges: string; additionalChargesLabel: string; lines: Line[];
 };
 
 const k = () => Math.random().toString(36).slice(2, 10);
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+/** The business issuing this invoice: the picked profile for sales, otherwise the main business. */
+export const sellerOf = (data: EditorData, f: Pick<EditorInitial, "type" | "sellerProfileId">) =>
+  (f.type === "sales" && f.sellerProfileId ? data.sellers.find((x) => x.id === f.sellerProfileId) : null) ?? data.profile;
+
 const SUPPLY_LABEL = { intra_state: "CGST + SGST", intra_ut: "CGST + UTGST", inter_state: "IGST", export: "Export (IGST)" } as const;
 
 export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revisionOf, layout = "form", hideCancel }: { data: EditorData; initial?: Partial<EditorInitial>; mode?: "create" | "edit" | "revise"; invoiceId?: string; revisionOf?: string; layout?: "form" | "template"; hideCancel?: boolean }) {
@@ -45,6 +49,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
   });
   // Sales numbers come from the sequence; an existing draft shows the number it already has.
   const customNumber = mode !== "create" && !!initial?.number;
+  const cur = sellerOf(data, f);
   const [parties, setParties] = React.useState<PartyLite[]>(data.parties);
   const [partyOpen, setPartyOpen] = React.useState(false);
   const [justAdded, setJustAdded] = React.useState<string | null>(null);
@@ -65,14 +70,14 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
   const typedName = partyText.trim();
   // A typed name that matches no saved party becomes a new customer/vendor, saved together with the invoice.
   const newPartyName = !f.partyId && typedName ? typedName : "";
-  const party: PartyLite | undefined = parties.find((p) => p.id === f.partyId) ?? (newPartyName ? { id: "", kind: partyKind, name: newPartyName, gstin: null, state: f.placeOfSupply || data.profile.state, country: "India", billingAddress: "", email: null } : undefined);
+  const party: PartyLite | undefined = parties.find((p) => p.id === f.partyId) ?? (newPartyName ? { id: "", kind: partyKind, name: newPartyName, gstin: null, state: f.placeOfSupply || cur.state, country: "India", billingAddress: "", email: null } : undefined);
   const pickParty = (text: string, picked?: PartyLite) => {
     setPartyText(picked ? picked.name : text);
     const match = picked ?? partyOptions.find((p) => p.name.trim().toLowerCase() === text.trim().toLowerCase());
     setF((x) => (x.partyId === (match?.id ?? "") ? x : { ...x, partyId: match?.id ?? "", placeOfSupply: "" }));
   };
-  const place = f.placeOfSupply || party?.state || data.profile.state;
-  const supplyType = supplyTypeFor({ supplierState: f.type === "sales" ? data.profile.state : party?.state ?? "", placeOfSupply: place, placeIsUT: isUTForGST(place), country: f.type === "sales" ? party?.country : "India" });
+  const place = f.placeOfSupply || party?.state || cur.state;
+  const supplyType = supplyTypeFor({ supplierState: f.type === "sales" ? cur.state : party?.state ?? "", placeOfSupply: place, placeIsUT: isUTForGST(place), country: f.type === "sales" ? party?.country : "India" });
 
   const calc: InvoiceCalcResult | null = React.useMemo(() => {
     try {
@@ -88,7 +93,8 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
     type: f.type,
     number: f.type === "purchase" ? f.number : null,
     partyId: f.partyId || null,
-    newParty: !f.partyId && newPartyName ? { kind: partyKind, name: newPartyName, state: f.placeOfSupply || data.profile.state, country: "India" } : null,
+    sellerProfileId: f.type === "sales" ? f.sellerProfileId || null : null,
+    newParty: !f.partyId && newPartyName ? { kind: partyKind, name: newPartyName, state: f.placeOfSupply || cur.state, country: "India" } : null,
     issueDate: f.issueDate,
     dueDate: f.dueDate,
     poNumber: f.poNumber,
@@ -161,7 +167,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
     if (!newPartyName || adding) return;
     setAdding(true);
     try {
-      partyAdded(await apiFetch<PartyLite>("/api/parties", { method: "POST", json: { kind: partyKind, name: newPartyName, state: f.placeOfSupply || data.profile.state, country: "India" } }));
+      partyAdded(await apiFetch<PartyLite>("/api/parties", { method: "POST", json: { kind: partyKind, name: newPartyName, state: f.placeOfSupply || cur.state, country: "India" } }));
     } catch (e) {
       toast({ tone: "error", title: `Could not add ${partyKind}`, body: (e as Error).message });
     } finally { setAdding(false); }
@@ -191,7 +197,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
   );
 
   if (layout === "template") {
-    const p = data.profile;
+    const p = cur;
     const tf = "w-full rounded-lg border border-dashed border-line bg-canvas/40 px-2 py-1.5 text-[13px] outline-none transition-colors placeholder:text-faint hover:border-muted focus:border-solid focus:border-ink-2 focus:bg-white";
     const bad = (on: boolean) => (on ? "border-solid border-danger/70 bg-danger-bg" : "");
     const terms = [["Due on receipt", 0], ["Net 15", 15], ["Net 30", 30], ["Net 45", 45], ["Net 60", 60]] as const;
@@ -211,7 +217,13 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
           ) : <span>Click any dashed box to edit it. Totals update as you type.</span>}
           {mode === "create" && <span className="hidden md:inline">Click any dashed box to edit it. Totals update as you type.</span>}
           <div className="flex items-center gap-3">
-          {f.type === "sales" && <LetterheadButton letterhead={p.letterhead} canEdit={data.canSetLetterhead} />}
+          {f.type === "sales" && <SellerPicker data={data} value={f.sellerProfileId ?? ""} onChange={(id) => setF((x) => {
+            const next = sellerOf(data, { type: "sales", sellerProfileId: id });
+            // Swap in the new business's default terms unless the user already wrote their own.
+            const terms = x.terms === sellerOf(data, x).defaultTerms ? next.defaultTerms : x.terms;
+            return { ...x, sellerProfileId: id, terms };
+          })} />}
+          {f.type === "sales" && <LetterheadButton letterhead={p.letterhead} canEdit={data.canSetLetterhead} sellerId={p.id} />}
           <label className="flex items-center gap-2">Prices
             <select value={f.pricingMode} onChange={(e) => set("pricingMode", e.target.value as "exclusive" | "inclusive")} className="rounded-lg border border-line bg-surface px-2 py-1 text-[12.5px] text-ink-2">
               <option value="exclusive">exclude GST</option>
@@ -244,7 +256,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
                 {f.type === "sales" ? (
                   <div className="flex items-center justify-end gap-2 rounded-lg border border-line bg-canvas px-2 py-1.5 text-[13px]" title="Generated automatically from your numbering sequence. Each number is used once.">
                     <Lock className="size-3.5 text-faint" />
-                    <span className="font-semibold text-ink">{mode === "create" ? data.profile.nextNumber : f.number || data.profile.nextNumber}</span>
+                    <span className="font-semibold text-ink">{mode === "create" ? cur.nextNumber : f.number || cur.nextNumber}</span>
                     <span className="rounded bg-line-soft px-1.5 py-px text-[10.5px] font-medium text-muted">AUTO</span>
                   </div>
                 ) : (
@@ -295,7 +307,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
             <div>
               <div className="mb-1.5 text-[11px] font-semibold tracking-wider text-faint uppercase">Place of supply</div>
               <select value={f.placeOfSupply} onChange={(e) => set("placeOfSupply", e.target.value)} aria-label="Place of supply" className={tf}>
-                <option value="">{party?.state ? `${party.state} (default)` : `${data.profile.state} (default)`}</option>
+                <option value="">{party?.state ? `${party.state} (default)` : `${cur.state} (default)`}</option>
                 {INDIAN_STATES.map((st) => <option key={st.name}>{st.name}</option>)}
               </select>
               <div className="mt-1.5 inline-flex rounded-full bg-canvas px-2.5 py-0.5 text-[12px] font-medium text-ink-2">{SUPPLY_LABEL[supplyType]}</div>
@@ -451,7 +463,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
               {f.type === "sales" ? (
                 <div className="flex h-9 items-center gap-2 rounded-xl bg-line-soft px-3 text-[13px]">
                   <Lock className="size-3.5 text-faint" />
-                  <span className="font-semibold text-ink">{mode === "create" ? data.profile.nextNumber : f.number || data.profile.nextNumber}</span>
+                  <span className="font-semibold text-ink">{mode === "create" ? cur.nextNumber : f.number || cur.nextNumber}</span>
                   <span className="ml-auto rounded bg-line-soft px-1.5 py-px text-[10.5px] font-medium text-muted">AUTO</span>
                 </div>
               ) : (
@@ -699,7 +711,7 @@ function Row({ l, v, bold }: { l: string; v?: string; bold?: boolean }) {
 }
 
 export function InvoicePaper({ f, calc, data, party, supplyType, customNumber, compact }: { f: EditorInitial; calc: InvoiceCalcResult | null; data: EditorData; party?: PartyLite; supplyType: keyof typeof SUPPLY_LABEL; customNumber: boolean; compact?: boolean }) {
-  const p = data.profile;
+  const p = sellerOf(data, f);
   const seller = f.type === "sales" ? { name: p.companyName, addr: p.address, gstin: p.gstin, state: p.state } : { name: party?.name ?? "Vendor", addr: party?.billingAddress ?? "", gstin: party?.gstin, state: party?.state };
   const buyer = f.type === "sales" ? { name: party?.name ?? "Customer", addr: party?.billingAddress ?? "", gstin: party?.gstin, state: party?.state } : { name: p.companyName, addr: p.address, gstin: p.gstin, state: p.state };
   const number = f.type === "sales" && !customNumber ? p.nextNumber : f.number || "—";
@@ -782,5 +794,20 @@ export function InvoicePaper({ f, calc, data, party, supplyType, customNumber, c
         </div>
       )}
     </LetterheadPaper>
+  );
+}
+
+/** Which of the saved businesses issues this sales invoice. Hidden until a second business profile exists. */
+function SellerPicker({ data, value, onChange }: { data: EditorData; value: string; onChange: (id: string) => void }) {
+  const options = data.sellers.filter((x) => !x.archived || (x.id ?? "") === value);
+  if (options.length < 2) {
+    return data.canSetLetterhead ? <a href="/settings?biz=new" className="hidden text-[12.5px] font-medium text-muted underline-offset-2 hover:text-ink hover:underline lg:inline">+ Add business</a> : null;
+  }
+  return (
+    <label className="flex items-center gap-2">From
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="max-w-[200px] truncate rounded-lg border border-line bg-surface px-2 py-1 text-[12.5px] font-medium text-ink-2" aria-label="Business issuing this invoice">
+        {options.map((x) => <option key={x.id ?? "main"} value={x.id ?? ""}>{x.companyName}{x.id ? "" : " (main)"}</option>)}
+      </select>
+    </label>
   );
 }

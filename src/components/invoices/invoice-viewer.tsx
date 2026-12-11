@@ -5,7 +5,7 @@ import { Download, ExternalLink, FilePen, Printer } from "lucide-react";
 import type { InvoiceCalcResult } from "@/lib/tax";
 import type { EditorData } from "@/server/page-data";
 import { Button, ButtonLink, Card, EmptyState, Select } from "../ui";
-import { InvoicePaper, type EditorInitial } from "./invoice-editor";
+import { InvoicePaper, sellerOf, type EditorInitial } from "./invoice-editor";
 import { LetterheadButton } from "./letterhead";
 import type { PartyLite } from "./party-dialog";
 import { FileText } from "lucide-react";
@@ -30,7 +30,7 @@ export function InvoiceViewer({ options, invoice, data }: { options: { id: strin
             ))}
           </Select>
         </label>
-        <LetterheadButton letterhead={data.profile.letterhead} canEdit={data.canSetLetterhead} />
+        {(() => { const sp = invoice ? sellerOf(data, invoice.f) : data.profile; return <LetterheadButton letterhead={sp.letterhead} canEdit={data.canSetLetterhead} sellerId={sp.id} />; })()}
         {invoice && (
           <div className="flex flex-wrap gap-2">
             {invoice.state === "draft" && <ButtonLink href={`/invoices/${invoice.id}/edit`}><FilePen className="size-4" /> Edit</ButtonLink>}

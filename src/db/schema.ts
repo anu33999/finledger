@@ -102,6 +102,35 @@ export const businessProfiles = pgTable("business_profiles", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Extra businesses (sister companies, branches) that can issue sales invoices. The main business stays in business_profiles. */
+export const sellerProfiles = pgTable(
+  "seller_profiles",
+  {
+    id: id(),
+    orgId: orgId(),
+    companyName: text("company_name").notNull(),
+    logoDataUrl: text("logo_data_url"),
+    letterhead: jsonb("letterhead").$type<import("@/lib/letterhead").Letterhead>(),
+    address: text("address").notNull().default(""),
+    state: text("state").notNull().default(""),
+    stateIsUT: boolean("state_is_ut").notNull().default(false),
+    country: text("country").notNull().default("India"),
+    gstin: text("gstin"),
+    pan: text("pan"),
+    email: text("email"),
+    phone: text("phone"),
+    bankDetails: text("bank_details").notNull().default(""),
+    paymentInstructions: text("payment_instructions").notNull().default(""),
+    invoicePrefix: text("invoice_prefix").notNull(),
+    nextInvoiceSeq: integer("next_invoice_seq").notNull().default(1),
+    defaultTerms: text("default_terms").notNull().default(""),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("seller_profiles_org_idx").on(t.orgId)],
+);
+
 export const applicationSettings = pgTable("application_settings", {
   orgId: uuid("org_id").primaryKey().references(() => organisations.id),
   autoReconcile: boolean("auto_reconcile").notNull().default(true),
@@ -169,6 +198,8 @@ export const invoices = pgTable(
     number: text("number").notNull(),
     numberNormalised: text("number_normalised").notNull(),
     partyId: uuid("party_id").notNull().references(() => parties.id),
+    /** Sales only: which business issued it. Null means the main business profile. */
+    sellerProfileId: uuid("seller_profile_id").references(() => sellerProfiles.id),
     issueDate: date("issue_date").notNull(),
     dueDate: date("due_date").notNull(),
     poNumber: text("po_number"),

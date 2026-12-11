@@ -31,7 +31,7 @@ export function LetterheadPaper({ lh, className, pad, children }: { lh: Letterhe
 }
 
 /** Opens the letterhead window. Shown on Create invoice and View invoice. */
-export function LetterheadButton({ letterhead, canEdit }: { letterhead: Letterhead | null | undefined; canEdit: boolean }) {
+export function LetterheadButton({ letterhead, canEdit, sellerId = null }: { letterhead: Letterhead | null | undefined; canEdit: boolean; sellerId?: string | null }) {
   const [open, setOpen] = React.useState(false);
   if (!canEdit && !letterhead) return null;
   return (
@@ -41,7 +41,7 @@ export function LetterheadButton({ letterhead, canEdit }: { letterhead: Letterhe
         {letterhead ? "Letterhead" : "Add letterhead"}
         {letterhead && <span className="ml-0.5 size-1.5 rounded-full bg-paid" />}
       </Button>
-      {open && <LetterheadDialog current={letterhead ?? null} onClose={() => setOpen(false)} />}
+      {open && <LetterheadDialog current={letterhead ?? null} onClose={() => setOpen(false)} sellerId={sellerId} />}
     </>
   );
 }
@@ -73,7 +73,7 @@ async function readImage(file: File): Promise<{ dataUrl: string; width: number; 
   return { dataUrl: c.toDataURL("image/jpeg", 0.88), width: c.width, height: c.height };
 }
 
-function LetterheadDialog({ current, onClose }: { current: Letterhead | null; onClose: () => void }) {
+function LetterheadDialog({ current, onClose, sellerId }: { current: Letterhead | null; onClose: () => void; sellerId: string | null }) {
   const router = useRouter();
   const toast = useToast();
   const input = React.useRef<HTMLInputElement>(null);
@@ -97,7 +97,7 @@ function LetterheadDialog({ current, onClose }: { current: Letterhead | null; on
     if (!lh) return;
     setBusy("save");
     try {
-      await apiFetch("/api/settings", { method: "PUT", json: { kind: "letterhead", data: { dataUrl: lh.dataUrl, mode: lh.mode, top: lh.top, bottom: lh.bottom, fileName: lh.fileName } } });
+      await apiFetch("/api/settings", { method: "PUT", json: { kind: "letterhead", sellerId, data: { dataUrl: lh.dataUrl, mode: lh.mode, top: lh.top, bottom: lh.bottom, fileName: lh.fileName } } });
       toast({ tone: "success", title: "Letterhead template saved", body: "Every sales invoice, PDF and print now uses it." });
       router.refresh();
       onClose();
@@ -110,7 +110,7 @@ function LetterheadDialog({ current, onClose }: { current: Letterhead | null; on
   const remove = async () => {
     setBusy("remove");
     try {
-      await apiFetch("/api/settings", { method: "PUT", json: { kind: "letterhead", data: null } });
+      await apiFetch("/api/settings", { method: "PUT", json: { kind: "letterhead", sellerId, data: null } });
       toast({ tone: "success", title: "Letterhead removed", body: "Invoices go back to the plain template." });
       router.refresh();
       onClose();

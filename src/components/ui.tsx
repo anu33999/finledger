@@ -151,12 +151,13 @@ export function Segmented<V extends string>({ value, onChange, options, disabled
   );
 }
 
-export function Tabs({ tabs, active, onChange, lead, actions }: { tabs: { id: string; label: string; count?: number; href?: string }[]; active: string; onChange?: (id: string) => void; lead?: React.ReactNode; actions?: React.ReactNode }) {
-  const list = (
+export function Tabs({ tabs, active, onChange, lead, actions }: { tabs: { id: string; label: string; count?: number; href?: string; end?: boolean; icon?: React.ReactNode }[]; active: string; onChange?: (id: string) => void; lead?: React.ReactNode; actions?: React.ReactNode }) {
+  const group = (items: typeof tabs) => (
     <div className="flex min-w-0 gap-1 overflow-x-auto py-0.5">
-      {tabs.map((t) => {
+      {items.map((t) => {
         const inner = (
           <>
+            {t.icon && <span className="mr-1.5 inline-flex -translate-y-px align-middle [&_svg]:size-4">{t.icon}</span>}
             {t.label}
             {active === t.id && <motion.span layoutId="tab-pill" className="absolute inset-0 -z-10 rounded-full bg-brand" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
             {t.count !== undefined && t.count > 0 && <span className={cn("ml-1.5 rounded-full px-1.5 py-px text-[11px] tnum", active === t.id ? "bg-white/20 text-white" : "bg-line text-muted")}>{t.count}</span>}
@@ -171,11 +172,13 @@ export function Tabs({ tabs, active, onChange, lead, actions }: { tabs: { id: st
       })}
     </div>
   );
-  if (!lead && !actions) return <div className="mb-5">{list}</div>;
+  const start = tabs.filter((t) => !t.end);
+  const end = tabs.filter((t) => t.end);
+  if (!lead && !actions && !end.length) return <div className="mb-5">{group(start)}</div>;
   return (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">{list}{lead && <div className="w-full sm:w-auto">{lead}</div>}</div>
-      {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">{group(start)}{lead && <div className="w-full sm:w-auto">{lead}</div>}</div>
+      {(actions || end.length > 0) && <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}{end.length > 0 && group(end)}</div>}
     </div>
   );
 }

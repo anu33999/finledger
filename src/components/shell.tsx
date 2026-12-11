@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, ChevronsLeft, ChevronsRight, FileText, Landmark, LayoutDashboard, LogOut, Menu, Percent, ScrollText, Search, Settings, X, Plus } from "lucide-react";
+import { Bell, ChevronsLeft, ChevronsRight, FileText, Landmark, LayoutDashboard, LogOut, Menu, Percent, ScrollText, Search, Settings, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { apiFetch } from "@/lib/client";
 import { ToastProvider } from "./ui";
@@ -132,7 +132,6 @@ export function Shell({ children, user, org, fyStart, canWrite }: { children: Re
               <kbd className="ml-auto hidden rounded border border-line bg-surface px-1.5 text-[10.5px] text-muted sm:block">⌘K</kbd>
             </button>
             <div className="flex shrink-0 items-center gap-1.5">
-              {!path.startsWith("/invoices") && <Link href="/invoices?tab=create" className="hidden h-10 items-center gap-1.5 rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white shadow-[0_6px_16px_-8px_rgb(29_29_27/0.6)] transition-transform hover:-translate-y-px active:scale-[0.97] md:inline-flex"><Plus className="size-4" /> New invoice</Link>}
               <select value={fyStart} onChange={(e) => setFy(Number(e.target.value))} className="hidden h-10 rounded-xl bg-surface px-3 text-[13px] font-medium text-ink shadow-[var(--shadow-card)] sm:block" aria-label="Financial year">
                 {fyOptions.map((y) => <option key={y} value={y}>FY {y}-{String((y + 1) % 100).padStart(2, "0")}</option>)}
               </select>

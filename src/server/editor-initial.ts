@@ -7,7 +7,7 @@ const money = (v: string) => { const d = D(v); return d.decimalPlaces() <= 2 ? d
 export function editorInitial(d: Awaited<ReturnType<typeof getInvoice>>) {
   const i = d.invoice;
   return {
-    type: i.type, number: i.number ?? "", partyId: i.partyId, issueDate: i.issueDate, dueDate: i.dueDate, poNumber: i.poNumber ?? "", reference: i.reference ?? "", paymentTerms: i.paymentTerms ?? "",
+    type: i.type, number: i.number ?? "", partyId: i.partyId, sellerProfileId: i.sellerProfileId ?? "", issueDate: i.issueDate, dueDate: i.dueDate, poNumber: i.poNumber ?? "", reference: i.reference ?? "", paymentTerms: i.paymentTerms ?? "",
     notes: i.notes ?? "", terms: i.terms ?? "", pricingMode: i.pricingMode, placeOfSupply: i.placeOfSupply ?? "",
     additionalCharges: D(i.additionalCharges).isZero() ? "" : money(i.additionalCharges), additionalChargesLabel: i.additionalChargesLabel ?? "",
     lines: d.items.map((l) => ({ key: l.id, name: l.name, description: l.description ?? "", hsnSac: l.hsnSac ?? "", quantity: D(l.quantity).toString(), unit: l.unit ?? "", unitPrice: money(l.unitPrice), discount: D(l.discount).isZero() ? "" : money(l.discount), taxRateId: l.taxRateId ?? "" })),

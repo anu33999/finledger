@@ -15,6 +15,13 @@
       "when": 1796967001279,
       "tag": "0001_letterhead",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796969781450,
+      "tag": "0002_seller_profiles",
+      "breakpoints": true
     }
   ]
 }

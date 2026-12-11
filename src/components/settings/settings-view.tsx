@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Lock, LockOpen, Trash2, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { Lock, LockOpen, Plus, Trash2, UserPlus } from "lucide-react";
 import { apiFetch } from "@/lib/client";
+import { cn } from "@/lib/cn";
 import { INDIAN_STATES } from "@/lib/tax";
 import { Badge, Button, Card, CardHeader, Dialog, Field, Input, Select, Switch, Textarea, useToast } from "../ui";
 import { fmtDate } from "../accounts/accounts-view";
@@ -23,13 +25,40 @@ function useSave(kind: "profile" | "app") {
   return { busy, err, save };
 }
 
-export function ProfileForm({ profile, canEdit }: { profile: any; canEdit: boolean }) {
+export function ProfileForm({ profile, canEdit, sellerId = null }: { profile: any; canEdit: boolean; sellerId?: string | null }) {
   const [f, setF] = React.useState({
     companyName: profile.companyName ?? "", logoDataUrl: profile.logoDataUrl as string | null, address: profile.address ?? "", state: profile.state ?? "", gstin: profile.gstin ?? "", pan: profile.pan ?? "",
     email: profile.email ?? "", phone: profile.phone ?? "", bankDetails: profile.bankDetails ?? "", paymentInstructions: profile.paymentInstructions ?? "", invoicePrefix: profile.invoicePrefix ?? "INV-", defaultTerms: profile.defaultTerms ?? "",
   });
-  const { busy, err, save } = useSave("profile");
+  const base = useSave("profile");
+  const router = useRouter();
   const toast = useToast();
+  const [busy2, setBusy2] = React.useState(false);
+  const [err2, setErr2] = React.useState<string | null>(null);
+  const isMain = sellerId === null;
+  // Extra businesses go to /api/sellers; the main one keeps using the settings endpoint.
+  const save = async (data: typeof f) => {
+    if (isMain) return base.save(data);
+    setBusy2(true); setErr2(null);
+    try {
+      if (sellerId === "new") {
+        const row = await apiFetch<{ id: string }>("/api/sellers", { method: "POST", json: data });
+        toast({ tone: "success", title: "Business added", body: "Pick it in the From menu when you create a sales invoice." });
+        router.push(`/settings?biz=${row.id}`);
+      } else {
+        await apiFetch(`/api/sellers/${sellerId}`, { method: "PATCH", json: data });
+        toast({ tone: "success", title: "Saved" });
+      }
+      router.refresh();
+    } catch (e) { setErr2((e as Error).message); } finally { setBusy2(false); }
+  };
+  const archive = async () => {
+    if (!sellerId || sellerId === "new" || !confirm(`Archive ${f.companyName}? It disappears from the From menu. Invoices it already issued keep its details.`)) return;
+    try { await apiFetch(`/api/sellers/${sellerId}`, { method: "DELETE" }); toast({ tone: "success", title: "Business archived" }); router.push("/settings"); router.refresh(); }
+    catch (e) { toast({ tone: "error", title: (e as Error).message }); }
+  };
+  const busy = isMain ? base.busy : busy2;
+  const err = isMain ? base.err : err2;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const onLogo = (file?: File) => {
     if (!file) return;
@@ -50,7 +79,7 @@ export function ProfileForm({ profile, canEdit }: { profile: any; canEdit: boole
               <div className="flex items-center gap-3">
                 {f.logoDataUrl ? <img src={f.logoDataUrl} alt="Logo" className="h-10 w-auto rounded border border-line bg-white p-1" /> : <div className="grid size-10 place-items-center rounded border border-dashed border-line text-[11px] text-faint">None</div>}
                 <input type="file" accept="image/png,image/jpeg,image/svg+xml" onChange={(e) => onLogo(e.target.files?.[0])} className="text-[12.5px]" />
-                {f.logoDataUrl && <Button size="sm" variant="ghost" onClick={() => setF({ ...f, logoDataUrl: null })}>Remove</Button>}
+                {f.logoDataUrl && <Button type="button" size="sm" variant="ghost" onClick={() => setF({ ...f, logoDataUrl: null })}>Remove</Button>}
               </div>
             </Field>
             <Field label="Address" className="sm:col-span-2"><Textarea rows={3} value={f.address} onChange={set("address")} /></Field>
@@ -64,7 +93,7 @@ export function ProfileForm({ profile, canEdit }: { profile: any; canEdit: boole
         <Card className="p-5">
           <CardHeader title="Invoices" className="px-0 pt-0" />
           <div className="grid gap-3">
-            <Field label="Invoice number prefix" hint={`Next number: ${f.invoicePrefix}${String(profile.nextInvoiceSeq).padStart(4, "0")}. The sequence never reuses a number.`}><Input value={f.invoicePrefix} onChange={set("invoicePrefix")} maxLength={12} /></Field>
+            <Field label="Invoice number prefix" hint={`Next number: ${f.invoicePrefix}${String(profile.nextSeq ?? profile.nextInvoiceSeq ?? 1).padStart(4, "0")}. Each business has its own sequence and never reuses a number.`}><Input value={f.invoicePrefix} onChange={set("invoicePrefix")} maxLength={12} /></Field>
             <Field label="Bank details printed on invoices"><Textarea rows={3} value={f.bankDetails} onChange={set("bankDetails")} placeholder={"Account name\nBank, branch\nA/c no. and IFSC"} /></Field>
             <Field label="Payment instructions"><Textarea rows={2} value={f.paymentInstructions} onChange={set("paymentInstructions")} /></Field>
             <Field label="Default terms"><Textarea rows={3} value={f.defaultTerms} onChange={set("defaultTerms")} /></Field>
@@ -72,8 +101,40 @@ export function ProfileForm({ profile, canEdit }: { profile: any; canEdit: boole
         </Card>
       </fieldset>
       {err && <div className="mt-4 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
-      {canEdit && <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" loading={busy}>Save profile</Button></div>}
+      {canEdit && (
+        <div className="mt-4 flex items-center justify-end gap-2">
+          {sellerId && sellerId !== "new" && <Button type="button" variant="ghost" className="mr-auto text-danger" onClick={archive}><Trash2 className="size-4" /> Archive business</Button>}
+          {sellerId === "new" && <Button type="button" variant="secondary" onClick={() => router.push("/settings")}>Cancel</Button>}
+          <Button type="submit" variant="primary" loading={busy}>{sellerId === "new" ? "Add business" : "Save profile"}</Button>
+        </div>
+      )}
     </form>
+  );
+}
+
+/** The saved businesses as chips; the form below edits the one picked. */
+export function BusinessSwitcher({ sellers, active, canAdd }: { sellers: { id: string | null; name: string; gstin: string | null; prefix: string; logo: string | null }[]; active: string; canAdd: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {sellers.map((x) => {
+        const on = (x.id ?? "") === active;
+        return (
+          <Link key={x.id ?? "main"} href={x.id ? `/settings?biz=${x.id}` : "/settings"} scroll={false}
+            className={cn("flex items-center gap-2.5 rounded-2xl px-3 py-2 transition-all", on ? "bg-surface shadow-[var(--shadow-card)] ring-2 ring-ink" : "bg-surface/60 hover:bg-surface hover:shadow-[var(--shadow-card)]")}>
+            {x.logo ? <img src={x.logo} alt="" className="size-8 rounded-lg bg-white object-contain p-0.5" /> : <span className="grid size-8 place-items-center rounded-lg bg-hero text-[13px] font-bold text-white">{x.name.slice(0, 1).toUpperCase()}</span>}
+            <span className="leading-tight">
+              <span className="block text-[13px] font-semibold text-ink">{x.name}{!x.id && <span className="ml-1.5 rounded-full bg-line-soft px-1.5 py-px text-[10.5px] font-medium text-muted">Main</span>}</span>
+              <span className="block text-[11.5px] text-muted">{x.gstin || "No GSTIN"} · {x.prefix}</span>
+            </span>
+          </Link>
+        );
+      })}
+      {canAdd && (
+        <Link href="/settings?biz=new" scroll={false} className={cn("flex h-[52px] items-center gap-1.5 rounded-2xl border-2 border-dashed px-4 text-[13px] font-semibold transition-colors", active === "new" ? "border-ink text-ink" : "border-line text-muted hover:border-muted hover:text-ink")}>
+          <Plus className="size-4" /> Add business
+        </Link>
+      )}
+    </div>
   );
 }
 

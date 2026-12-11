@@ -3,6 +3,7 @@ import { can } from "@/server/core";
 import { currentPeriod } from "@/server/period";
 import { editorData } from "@/server/page-data";
 import { Tabs } from "@/components/ui";
+import { Plus, Upload } from "lucide-react";
 import { InvoiceViewer, type ViewerInvoice } from "@/components/invoices/invoice-viewer";
 import { formatINR } from "@/lib/money";
 import { InvoiceList } from "@/components/invoices/invoice-list";
@@ -30,7 +31,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
         tabs={[
           { id: "all", label: "Invoice history", href: "/invoices" },
           { id: "view", label: "View invoice", href: "/invoices?tab=view" },
-          ...(write ? [{ id: "create", label: "Create invoice", href: "/invoices?tab=create" }, { id: "upload", label: "Upload invoices", href: "/invoices?tab=upload" }] : []),
+          ...(write ? [{ id: "create", label: "Create invoice", href: "/invoices?tab=create", end: true, icon: <Plus /> }, { id: "upload", label: "Upload invoices", href: "/invoices?tab=upload", end: true, icon: <Upload /> }] : []),
         ]}
       />
       {tab === "create" && write ? (
@@ -64,7 +65,7 @@ async function viewerData(s: Awaited<ReturnType<typeof requireSession>>, id?: st
     supplyType: i.supplyType as ViewerInvoice["supplyType"],
     party: { id: d.party.id, kind: d.party.kind, name: d.party.name, gstin: d.party.gstin, state: d.party.state, country: d.party.country, billingAddress: d.party.billingAddress ?? "", email: d.party.email },
     f: {
-      type: i.type, number: i.number ?? "Draft", partyId: i.partyId, issueDate: i.issueDate, dueDate: i.dueDate, poNumber: i.poNumber ?? "", reference: i.reference ?? "", paymentTerms: i.paymentTerms ?? "",
+      type: i.type, number: i.number ?? "Draft", partyId: i.partyId, sellerProfileId: i.sellerProfileId ?? "", issueDate: i.issueDate, dueDate: i.dueDate, poNumber: i.poNumber ?? "", reference: i.reference ?? "", paymentTerms: i.paymentTerms ?? "",
       notes: i.notes ?? "", terms: i.terms ?? "", pricingMode: i.pricingMode, placeOfSupply: i.placeOfSupply ?? "", additionalCharges: i.additionalCharges, additionalChargesLabel: i.additionalChargesLabel ?? "",
       lines: d.items.map((l) => ({ key: l.id, name: l.name, description: l.description ?? "", hsnSac: l.hsnSac ?? "", quantity: String(Number(l.quantity)), unit: l.unit ?? "", unitPrice: l.unitPrice, discount: l.discount, taxRateId: l.taxRateId ?? "" })),
     },
