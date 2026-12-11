@@ -112,9 +112,9 @@ export function StatementUpload({ banks }: { banks: { id: string; label: string 
             >
               {busy ? <Loader2 className="size-7 animate-spin text-brand" /> : <UploadCloud className="size-7 text-faint" />}
               <div className="mt-2 text-[13.5px] font-medium">{file ? file.name : "Drop a bank statement"}</div>
-              <div className="mt-1 text-[12px] text-muted">PDF (including password-protected), CSV, XLS or XLSX</div>
+              <div className="mt-1 text-[12px] text-muted">PDF (including password-protected or scanned), Excel (XLS, XLSX), CSV, TXT or a photo</div>
               <Button variant="secondary" className="mt-3" disabled={busy} onClick={() => inputRef.current?.click()}>Choose file</Button>
-              <input ref={inputRef} type="file" accept=".pdf,.csv,.xls,.xlsx,.png,.jpg,.jpeg" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); setStaged(null); upload(f, ""); } }} />
+              <input ref={inputRef} type="file" accept=".pdf,.csv,.xls,.xlsx,.ods,.txt,.tsv,.png,.jpg,.jpeg" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); setStaged(null); upload(f, ""); } }} />
             </div>
           </div>
           {staged?.status === "needs_password" && (

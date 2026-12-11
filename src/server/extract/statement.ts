@@ -95,7 +95,7 @@ export function guessMapping(rows: string[][]): ColumnMapping | null {
     if (cols.includes("amount") && !cols.includes("drcr") && !(cols.includes("debit") || cols.includes("credit"))) {
       // A single amount column needs Cr/Dr on the amounts, a sign, or a running balance to tell direction.
       const k = cols.indexOf("amount");
-      const signed = sample.some((r) => /(cr|dr)\.?\s*$/i.test(r[k] ?? "") || /^-/.test((r[k] ?? "").trim()));
+      const signed = sample.some((r) => /(cr|dr)\)?\.?\s*$/i.test(r[k] ?? "") || /^[-+]|-$/.test((r[k] ?? "").replace(/₹|rs\.?|inr/gi, "").trim()));
       if (!signed && !cols.includes("balance")) continue;
     }
     return { headerRow: i, columns: cols };
@@ -105,6 +105,9 @@ export function guessMapping(rows: string[][]): ColumnMapping | null {
 
 export function applyMapping(rows: string[][], mapping: ColumnMapping): StatementParse {
   const idx = (r: ColumnRole) => mapping.columns.indexOf(r);
+  // A single amount column where withdrawals carry a minus sign (Paytm, many wallets): unsigned amounts are deposits.
+  const amountCol = idx("amount");
+  const signedColumn = amountCol >= 0 && idx("drcr") < 0 && rows.slice(mapping.headerRow + 1).some((r) => parseAmount(r[amountCol])?.isNegative());
   const txns: ParsedTxn[] = [];
   const errors: ParseError[] = [];
   let opening: string | null = null;
@@ -135,11 +138,13 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping): Statemen
       if (dr && !dr.isZero() && (!cr || cr.isZero())) { direction = "debit"; amount = dr.abs(); }
       else if (cr && !cr.isZero() && (!dr || dr.isZero())) { direction = "credit"; amount = cr.abs(); }
     } else {
-      const a = parseAmount(amtCell.replace(/\s*\(?(cr|dr)\)?\.?$/i, ""));
+      const a = parseAmount(amtCell);
       const t = cell("drcr").toLowerCase().trim();
       if (a && !a.isZero()) {
         amount = a.abs();
-        direction = /^(cr|c|credit|deposit)/.test(t) ? "credit" : /^(dr|d|debit|withdraw)/.test(t) ? "debit" : a.isNegative() ? "debit" : null;
+        direction = /^(cr|c|credit|deposit|received|paid in|in)\b/.test(t) ? "credit" : /^(dr|d|debit|withdraw|paid|sent|out)\b/.test(t) ? "debit" : a.isNegative() ? "debit" : null;
+        if (!direction && signedColumn) direction = "credit";
+        if (!direction && /^\s*\+/.test(amtCell)) direction = "credit";
         if (!direction && /cr\)?\.?$/i.test(amtCell)) direction = "credit";
         if (!direction && /dr\)?\.?$/i.test(amtCell)) direction = "debit";
         // Last resort: the running balance tells which way the money moved.
@@ -168,7 +173,7 @@ function lastNumber(r: string[]) {
 }
 
 /** Parse a text PDF statement: each transaction starts with a date; trailing numbers are amount and balance. */
-export function parsePdfStatement(lines: string[]): StatementParse {
+export function parsePdfStatement(lines: string[], cells?: { str: string; x: number }[][], opts: { ocr?: boolean } = {}): StatementParse {
   const txns: ParsedTxn[] = [];
   const errors: ParseError[] = [];
   let opening: string | null = null;
@@ -186,10 +191,41 @@ export function parsePdfStatement(lines: string[]): StatementParse {
   const preamble = new Set(lines.slice(0, Math.max(0, firstTxn)).map((l) => l.trim()).filter(Boolean));
   const isNoise = (l: string) => !l.trim() || preamble.has(l.trim()) || noise.test(l);
   let prevBalance: Decimal | null = null;
-  let current: { row: number; date: string; valueDate: string | null; desc: string; amounts: string[]; extra: number; hint: "credit" | "debit" | null } | null = null;
+  let current: { row: number; date: string; valueDate: string | null; desc: string; amounts: string[]; xs: (number | null)[]; extra: number; hint: "credit" | "debit" | null } | null = null;
+  // Where the Withdrawal / Deposit / Balance headings sit on the page; the header repeats on each page, so this updates.
+  let cols: { debit?: number; credit?: number; balance?: number } = {};
+  const readHeader = (i: number) => {
+    const row = cells?.[i];
+    if (!row) return;
+    const found: typeof cols = {};
+    for (const c of row) {
+      const role = roleOf(c.str);
+      if ((role === "debit" || role === "credit" || role === "balance") && found[role] === undefined) found[role] = c.x;
+    }
+    if (found.debit !== undefined && found.credit !== undefined) cols = found;
+  };
+  // Horizontal position of each amount token on a line, matched to the PDF text pieces.
+  const xsFor = (i: number, amounts: string[]) => {
+    const row = cells?.[i] ?? [];
+    const used = new Set<number>();
+    return amounts.map((a) => {
+      const k = row.findIndex((c, j) => !used.has(j) && c.str.includes(a.replace(/\s+/g, " ").trim().split(" ")[0]));
+      if (k < 0) return null;
+      used.add(k);
+      return row[k].x;
+    });
+  };
+  /** Which column an amount sits under, by distance to the Withdrawal and Deposit headings. */
+  const columnOf = (x: number | null): "credit" | "debit" | null => {
+    if (x === null || cols.debit === undefined || cols.credit === undefined) return null;
+    const dd = Math.abs(x - cols.debit), dc = Math.abs(x - cols.credit);
+    if (cols.balance !== undefined && Math.abs(x - cols.balance) < Math.min(dd, dc)) return null;
+    return dd < dc ? "debit" : "credit";
+  };
   // The table is over once the bank's summary or code legend starts.
   const tableEnd = /(end of statement|account summary|abbreviations?|legends?\b|glossary|statement summary|summary of|total\s+(debits?|credits?|withdrawals?|deposits?)|important (information|notice)|disclaimer)/i;
   let ended = false;
+  let lastTxnLine = -1;
 
   const flush = () => {
     if (!current) return;
@@ -213,10 +249,11 @@ export function parsePdfStatement(lines: string[]): StatementParse {
       }
       if (!direction && a.cr) direction = "credit";
       if (!direction && a.dr) direction = "debit";
+      if (!direction) direction = columnOf(c.xs[toks.length - 2] ?? null);
       if (!direction) direction = c.hint;
     } else {
       amount = toks[0].v.abs();
-      direction = toks[0].cr ? "credit" : toks[0].dr ? "debit" : null;
+      direction = toks[0].cr ? "credit" : toks[0].dr ? "debit" : columnOf(c.xs[0] ?? null);
     }
     if (!direction) {
       errors.push({ row: c.row, raw: `${c.date} ${c.desc} ${nums.join(" ")}`, error: "Could not tell debit from credit (no running balance to compare). Use CSV/XLSX or column mapping." });
@@ -230,6 +267,7 @@ export function parsePdfStatement(lines: string[]): StatementParse {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (cells && /(withdraw|debit|\bdr\b)/i.test(line) && /(deposit|credit|\bcr\b)/i.test(line)) readHeader(i);
     // Opening balance wordings: "Opening Balance", SBI "Balance as on 31 Oct 2025", "Brought Forward", "Balance B/F".
     if (/opening\s*balance/i.test(line) || (!txns.length && !current && /(balance\s+as\s+on|brought\s+forward|balance\s+b\s*\/\s*f|\bb\s*\/\s*f\b)/i.test(line))) {
       const n = [...line.matchAll(amountTok)].map((m) => m[0]);
@@ -243,9 +281,10 @@ export function parsePdfStatement(lines: string[]): StatementParse {
     }
     if (tableEnd.test(line)) { flush(); ended = true; continue; }
     if (ended) {
-      // A later page can restart the table (some banks put the legend mid-file).
-      if (!(dateAtStart.test(line) && amountTok.test(line))) { amountTok.lastIndex = 0; continue; }
-      amountTok.lastIndex = 0;
+      // Transactions can follow text that looked like the end (a summary box mid-file, a legend on one page).
+      // Pick the table back up at a dated line with amounts on it or on the next two lines.
+      const hasAmt = (k: number) => k < lines.length && new RegExp(amountSrc).test(lines[k]);
+      if (!(dateAtStart.test(line) && (hasAmt(i) || hasAmt(i + 1) || hasAmt(i + 2)))) continue;
       ended = false;
     }
     const m = i >= firstTxn ? line.match(dateAtStart) : null;
@@ -269,20 +308,59 @@ export function parsePdfStatement(lines: string[]): StatementParse {
       // With separate Debit and Credit columns, banks print "-" in the empty one: "- 5,000.00 15,000.00" is a credit.
       const tail = rest.replace(new RegExp(amountSrc, "g"), " § ").trim().match(/(?:^|\s)([-§])\s+([-§])\s+§$/);
       const hint = tail ? (tail[1] === "-" && tail[2] === "§" ? "credit" : tail[1] === "§" && tail[2] === "-" ? "debit" : null) : null;
-      current = { row: i + 1, date, valueDate, desc: desc.replace(/(^|\s)-(?=\s|$)/g, " ").replace(/\s+/g, " ").trim(), amounts, extra: 0, hint };
+      lastTxnLine = i;
+      current = { row: i + 1, date, valueDate, desc: desc.replace(/(^|\s)-(?=\s|$)/g, " ").replace(/\s+/g, " ").trim(), amounts, xs: xsFor(i, amounts), extra: 0, hint };
     } else if (current) {
       if (isNoise(line)) continue;
       // Narrations wrap onto 1–3 lines; anything longer is page text, not part of the transaction.
       if (++current.extra > 3) continue;
       const amounts = [...line.matchAll(amountTok)].map((x) => x[0]);
-      if (amounts.length && !current.amounts.length) current.amounts = amounts;
+      if (amounts.length && !current.amounts.length) { current.amounts = amounts; current.xs = xsFor(i, amounts); }
       let desc = line;
       for (const a of amounts) desc = desc.replace(a, " ");
       current.desc += " " + desc.replace(/\s+/g, " ").trim();
     }
   }
   flush();
-  return finish(txns, errors, opening, closing);
+  const fixed = opts.ocr ? repairFromBalances(txns, opening, closing) : 0;
+  const result = finish(txns, errors, opening, closing);
+  // Totals off while every row chains: rows were missed after the last one read. Show what was left behind.
+  const total = result.checks.find((c) => c.label.startsWith("Opening + credits"));
+  if (total && !total.ok && closing && txns.length) {
+    const last = txns[txns.length - 1];
+    const left = lines.slice(lastTxnLine + 1).filter((l) => new RegExp(amountSrc).test(l) && !/(opening|closing)\s*balance/i.test(l)).map((l) => l.replace(/\s+/g, " ").trim());
+    total.detail += `. The last row read (${last.txnDate}) ends at ₹${last.runningBalance ?? "?"}, so rows after it were probably missed.`;
+    if (left.length) result.checks.push({ label: `${left.length} line(s) with amounts after the last row were not read`, ok: false, detail: left.slice(0, 4).map((l) => l.slice(0, 90)).join("  ·  ") });
+  }
+  if (opts.ocr) result.checks.unshift({ label: "Read by OCR (scanned pages)", ok: fixed === 0, detail: fixed ? `${fixed} amount(s) were misread and corrected from the running balance. Check them before importing.` : "Every amount agrees with the running balance" });
+  return result;
+}
+
+/**
+ * OCR sometimes drops or swaps a digit in an amount while the balance next to it reads fine.
+ * When the balance before and after a row both agree, the amount must be the difference between them.
+ */
+function repairFromBalances(txns: ParsedTxn[], opening: string | null, closing: string | null) {
+  let fixed = 0;
+  for (let k = 0; k < txns.length; k++) {
+    const t = txns[k];
+    const prevBal = k === 0 ? opening : txns[k - 1].runningBalance;
+    if (!t.runningBalance || !prevBal) continue;
+    const delta = D(t.runningBalance).minus(prevBal);
+    const expected = t.direction === "credit" ? D(t.amount) : D(t.amount).neg();
+    if (delta.eq(expected) || delta.isZero()) continue;
+    // The next row (or the closing balance) must follow from this row's balance, or the balance itself is the misread.
+    const next = txns[k + 1];
+    const nextOk = next?.runningBalance
+      ? D(next.runningBalance).minus(t.runningBalance).abs().eq(next.amount)
+      : !next && closing ? D(closing).eq(t.runningBalance) : false;
+    if (!nextOk) continue;
+    t.amount = toMoney(delta.abs());
+    t.direction = delta.isPositive() ? "credit" : "debit";
+    t.category = categorise(t.description, t.direction);
+    fixed++;
+  }
+  return fixed;
 }
 
 function buildTxn(row: number, date: string, valueDate: string | null, description: string, ref: string, direction: "credit" | "debit", amount: Decimal, balance: Decimal | null): ParsedTxn {

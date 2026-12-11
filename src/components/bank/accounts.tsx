@@ -171,7 +171,9 @@ export function AddBankForm({ banks }: { banks: string[] }) {
     const next = findBank(name);
     const prev = findBank(f.bankName);
     // Start the IFSC with the bank's code if it's empty or still shows the previous bank's code.
-    const ifsc = next && (!f.ifsc || (prev && f.ifsc.startsWith(prev.code))) ? `${next.code}0` : f.ifsc;
+    // Swap in the new bank's code. For a custom bank, clear what was only the previous bank's code ("SBIN0").
+    const onlyPrevCode = prev && f.ifsc.startsWith(prev.code);
+    const ifsc = next ? (!f.ifsc || onlyPrevCode ? `${next.code}0` : f.ifsc) : onlyPrevCode && f.ifsc.length <= 5 ? "" : f.ifsc;
     const maxN = next ? Math.max(...next.lengths) : GENERIC_LENGTH.max;
     setF({ ...f, bankName: name, ifsc, accountNumber: f.accountNumber.slice(0, maxN), confirm: f.confirm.slice(0, maxN) });
   };

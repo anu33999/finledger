@@ -47,6 +47,9 @@ export const ALLOWED_INVOICE_TYPES: Record<string, string> = {
 export const ALLOWED_STATEMENT_TYPES: Record<string, string> = {
   ...ALLOWED_INVOICE_TYPES,
   xls: "application/vnd.ms-excel",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  txt: "text/plain",
+  tsv: "text/tab-separated-values",
 };
 
 /** Check extension and magic bytes; never trust the client-supplied MIME type. */
@@ -62,13 +65,18 @@ export function sniffFile(name: string, buf: Buffer, allowed: Record<string, str
   const isJpg = head[0] === 0xff && head[1] === 0xd8;
   const isZip = head[0] === 0x50 && head[1] === 0x4b;
   const isOle = head.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
+  // Text files may be UTF-16 (some banks' exports): those contain zero bytes but start with a byte-order mark.
+  const isUtf16 = (head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff);
+  const isText = isUtf16 || !buf.subarray(0, 512).includes(0);
   const ok =
     (ext === "pdf" && isPdf) ||
     (ext === "png" && isPng) ||
     ((ext === "jpg" || ext === "jpeg") && isJpg) ||
     (ext === "xlsx" && isZip) ||
-    (ext === "xls" && (isOle || isZip)) ||
-    (ext === "csv" && !buf.subarray(0, 512).includes(0));
+    // Banks often send HTML or tab-separated text named .xls.
+    (ext === "xls" && (isOle || isZip || isText)) ||
+    (ext === "ods" && isZip) ||
+    ((ext === "csv" || ext === "txt" || ext === "tsv") && isText);
   if (!ok) throw new Error(`The file content does not match its .${ext} extension`);
   return { ext, mime: allowed[ext] };
 }

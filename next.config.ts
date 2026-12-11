@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@electric-sql/pglite", "pg", "exceljs", "unpdf", "pdf-lib"],
+  serverExternalPackages: ["@electric-sql/pglite", "pg", "exceljs", "unpdf", "pdf-lib", "xlsx", "tesseract.js", "@tesseract.js-data/eng", "@napi-rs/canvas"],
   poweredByHeader: false,
   turbopack: {
     rules: {

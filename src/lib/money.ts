@@ -42,10 +42,12 @@ export function parseAmount(raw: unknown): Decimal | null {
   if (!s) return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
-  if (/\b(dr)\.?$/i.test(s)) s = s.replace(/\bdr\.?$/i, "");
-  if (/\b(cr)\.?$/i.test(s)) s = s.replace(/\bcr\.?$/i, "");
+  // Trailing Cr/Dr, with or without a space or brackets: "1,000.00Cr", "1,000.00 (Dr)".
+  s = s.replace(/\s*\(?(dr|cr)\)?\.?$/i, "");
   s = s.replace(/[₹,\s]|INR|Rs\.?/gi, "");
+  if (s.startsWith("+")) s = s.slice(1);
   if (s.startsWith("-")) { neg = !neg; s = s.slice(1); }
+  if (s.endsWith("-")) { neg = !neg; s = s.slice(0, -1); } // some banks print "1,000.00-"
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   const d = D(s);
   return neg ? d.neg() : d;

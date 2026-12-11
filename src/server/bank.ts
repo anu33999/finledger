@@ -10,6 +10,7 @@ import { decrypt, encrypt, hmac } from "./crypto";
 import { postJournal } from "./ledger";
 import { ALLOWED_STATEMENT_TYPES, sniffFile, storage } from "./storage";
 import { pdfLines, readTable } from "./extract/text";
+import { ocrEnabled, ocrImages, ocrPdf } from "./extract/ocr";
 import { applyMapping, guessMapping, parsePdfStatement, withOccurrences, type ColumnMapping, type ParsedTxn, type StatementParse } from "./extract/statement";
 import { autoReconcile } from "./recon";
 
@@ -165,11 +166,20 @@ export async function stageStatement(ctx: Ctx, bankAccountId: string, file: { na
   if (ext === "pdf") {
     const txt = await pdfLines(file.data, password);
     if (txt.needsPassword) return { status: "needs_password", message: password ? "Incorrect password" : "This PDF is password-protected. Enter the password (used once, never stored)." };
-    if (txt.method === "none") throw badRequest("No text layer found (scanned statement). Download a CSV/XLSX or a text PDF from your bank, or enable OCR/AI extraction.");
-    parse = parsePdfStatement(txt.lines);
-    if (!parse.txns.length) throw badRequest("No transactions were recognised in this PDF. Try the CSV or Excel export from your bank.");
+    let src = txt;
+    // A scanned statement has no text layer: read the page images with on-device OCR.
+    if (txt.method === "none") {
+      if (!ocrEnabled()) throw badRequest("This is a scanned PDF with no text in it, and OCR is turned off (OCR_ENGINE=off). Upload the bank's CSV or Excel export instead.");
+      src = await ocrPdf(file.data, password);
+      if (src.method === "none") throw badRequest("No readable text was found on the scanned pages. Check the scan is clear and upright, or upload the bank's CSV or Excel export.");
+    }
+    parse = parsePdfStatement(src.lines, src.cells, { ocr: src.method === "ocr" });
+    if (!parse.txns.length) throw badRequest(`No transactions were recognised in this ${txt.method === "none" ? "scanned " : ""}PDF. Try the bank's CSV or Excel export.`);
   } else if (ext === "png" || ext === "jpg" || ext === "jpeg") {
-    throw badRequest("Scanned statement images need OCR, which is not configured. Upload the bank's PDF, CSV or Excel statement.");
+    if (!ocrEnabled()) throw badRequest("Photos of statements need OCR, which is turned off (OCR_ENGINE=off).");
+    const img = await ocrImages([new Uint8Array(file.data)]);
+    parse = parsePdfStatement(img.lines, img.cells, { ocr: true });
+    if (!parse.txns.length) throw badRequest("No transactions were recognised in this photo. Take it straight on in good light, or upload the bank's PDF, CSV or Excel statement.");
   } else {
     tableRows = await readTable(file.data, ext);
   }
