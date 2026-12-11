@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, Stamp, Trash2, Upload } from "lucide-react";
+import { Check, ImagePlus, Stamp, Trash2, Upload } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { apiFetch } from "@/lib/client";
 import { guessMode, type Letterhead } from "@/lib/letterhead";
@@ -127,17 +127,17 @@ function LetterheadDialog({ current, onClose }: { current: Letterhead | null; on
       wide
       onClose={onClose}
       title="Letterhead"
-      description="Upload it once. A template is made from it straight away and used for every sales invoice, on screen, in PDFs and when printed."
+      description="Upload once. Every sales invoice then uses it on screen, in PDFs and in print."
       footer={
         <>
           {current && <Button variant="ghost" className="mr-auto text-danger" loading={busy === "remove"} onClick={remove}><Trash2 className="size-4" /> Remove letterhead</Button>}
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!lh || !changed} loading={busy === "save"} onClick={save}>Save template</Button>
+          {!(current && !changed) && <Button variant="secondary" onClick={onClose}>Cancel</Button>}
+          {current && !changed ? <Button variant="secondary" onClick={onClose}><Check className="size-4 text-paid" /> Saved</Button> : <Button variant="primary" disabled={!lh} loading={busy === "save"} onClick={save}>Save template</Button>}
         </>
       }
     >
       <input ref={input} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_210px]">
         <div className="space-y-4">
           <button
             type="button"
@@ -145,11 +145,13 @@ function LetterheadDialog({ current, onClose }: { current: Letterhead | null; on
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
             onDragLeave={() => setDrag(false)}
             onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
-            className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-7 text-center transition-colors", drag ? "border-ink bg-line-soft" : "border-line hover:border-[#cfc9bc] hover:bg-line-soft/60")}
+            className={cn("flex w-full items-center gap-3.5 rounded-2xl border-2 border-dashed px-4 py-4 text-left transition-colors", drag ? "border-ink bg-line-soft" : "border-line hover:border-[#cfc9bc] hover:bg-line-soft/60")}
           >
-            <span className="grid size-11 place-items-center rounded-full bg-line-soft">{lh ? <ImagePlus className="size-5" /> : <Upload className="size-5" />}</span>
-            <span className="text-[14px] font-semibold">{lh ? "Replace letterhead" : "Upload your letterhead"}</span>
-            <span className="text-[12.5px] text-muted">{lh?.fileName ? lh.fileName : "PNG or JPG. A top strip, or a full A4 page with header and footer."}</span>
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-line-soft">{lh ? <ImagePlus className="size-5" /> : <Upload className="size-5" />}</span>
+            <span className="min-w-0">
+              <span className="block text-[14px] font-semibold">{lh ? "Replace letterhead" : "Upload your letterhead"}</span>
+              <span className="block truncate text-[12.5px] text-muted">{lh?.fileName ? lh.fileName : "PNG or JPG. A top strip, or a full A4 page with header and footer."}</span>
+            </span>
           </button>
 
           {lh && (

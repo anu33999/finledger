@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, animate } from "motion/react";
 import { AlertTriangle, Check, CheckCircle2, Circle, Clock, Info, Loader2, X, XCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -262,6 +263,13 @@ export function AnimatedAmount({ value, className }: { value: string; className?
 }
 
 // ------------------------------------------------------------------ Dialog & Sheet
+const noop = () => () => {};
+/** Renders overlays at the end of <body>, so animated cards and sticky bars can never sit on top of them. */
+function Portal({ children }: { children: React.ReactNode }) {
+  const mounted = React.useSyncExternalStore(noop, () => true, () => false);
+  return mounted ? createPortal(children, document.body) : null;
+}
+
 export function Dialog({ open, onClose, title, description, children, footer, wide }: { open: boolean; onClose: () => void; title: string; description?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
   React.useEffect(() => {
     if (!open) return;
@@ -270,30 +278,32 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
     return () => window.removeEventListener("keydown", k);
   }, [open, onClose]);
   return (
+    <Portal>
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="fixed inset-0 z-[80] grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={title}>
           <motion.div className="absolute inset-0 bg-[#1d1d1b]/30 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} onClick={onClose} />
           <motion.div
-            className={cn("relative max-h-[88vh] w-full overflow-hidden rounded-[22px] bg-surface shadow-[var(--shadow-pop)] flex flex-col", wide ? "max-w-3xl" : "max-w-lg")}
+            className={cn("relative flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-[22px] bg-surface shadow-[var(--shadow-pop)]", wide ? "max-w-3xl" : "max-w-lg")}
             initial={{ opacity: 0, y: 14, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 380, damping: 30 }}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4">
               <div>
                 <h2 className="text-[15px] font-semibold">{title}</h2>
                 {description && <p className="mt-0.5 text-[12.5px] text-muted">{description}</p>}
               </div>
               <button onClick={onClose} className="rounded-md p-1 text-muted hover:bg-line-soft" aria-label="Close"><X className="size-4" /></button>
             </div>
-            <div className="overflow-y-auto px-5 py-4">{children}</div>
-            {footer && <div className="flex justify-end gap-2 border-t border-line bg-canvas/60 px-5 py-3">{footer}</div>}
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+            {footer && <div className="flex shrink-0 justify-end gap-2 border-t border-line bg-canvas/60 px-5 py-3">{footer}</div>}
           </motion.div>
         </div>
       )}
     </AnimatePresence>
+    </Portal>
   );
 }
 
@@ -305,9 +315,10 @@ export function Sheet({ open, onClose, title, subtitle, children, footer }: { op
     return () => window.removeEventListener("keydown", k);
   }, [open, onClose]);
   return (
+    <Portal>
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true">
           <motion.div className="absolute inset-0 bg-[#1d1d1b]/25 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} onClick={onClose} />
           <motion.aside
             className="absolute inset-y-3 right-3 flex w-[calc(100%-1.5rem)] max-w-[560px] flex-col overflow-hidden rounded-[22px] bg-surface shadow-[var(--shadow-pop)]"
@@ -329,6 +340,7 @@ export function Sheet({ open, onClose, title, subtitle, children, footer }: { op
         </div>
       )}
     </AnimatePresence>
+    </Portal>
   );
 }
 
@@ -349,7 +361,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion="user"><ToastCtx.Provider value={{ push }}>
       {children}
-      <div className="pointer-events-none fixed bottom-5 left-1/2 z-[60] flex w-[400px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed bottom-5 left-1/2 z-[90] flex w-[400px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
         <AnimatePresence initial={false}>
           {items.map((t) => {
             const Icon = icons[t.tone];

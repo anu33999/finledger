@@ -4,7 +4,7 @@ import { currentPeriod } from "@/server/period";
 import { gstBreakdowns, gstTotals } from "@/server/reports";
 import { listTaxRates } from "@/server/admin";
 import { listParties } from "@/server/invoices";
-import { PageHeader, Tabs } from "@/components/ui";
+import { Tabs } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { GstOverview, GstReports, TaxRates } from "@/components/gst/gst-view";
 import { one, type SP } from "@/lib/page";
@@ -34,7 +34,6 @@ export default async function GstPage({ searchParams }: { searchParams: SP }) {
   }
   return (
     <div className="space-y-4">
-      <PageHeader title="GST" description={tab === "overview" ? `${period.fy.label} · ${fmt(period.from)} – ${fmt(period.to)} · counted on invoice date` : "Tax rates, automatic calculation and tax reporting"} />
       <Tabs
         active={tab}
         tabs={tabs}
@@ -54,5 +53,3 @@ export default async function GstPage({ searchParams }: { searchParams: SP }) {
     </div>
   );
 }
-
-const fmt = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });

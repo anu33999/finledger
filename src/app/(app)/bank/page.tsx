@@ -1,7 +1,7 @@
 import { requireSession } from "@/server/auth";
 import { can } from "@/server/core";
 import { INDIAN_BANKS, listBankAccounts, listStatements } from "@/server/bank";
-import { ButtonLink, PageHeader, Tabs } from "@/components/ui";
+import { ButtonLink, Tabs } from "@/components/ui";
 import { Plus, Upload } from "lucide-react";
 import { BankAccounts, AddBankForm } from "@/components/bank/accounts";
 import { StatementUpload } from "@/components/bank/statement-upload";
@@ -23,7 +23,6 @@ export default async function BankPage({ searchParams }: { searchParams: SP }) {
   const open = banks.reduce((a, b) => a + b.unreconciled, 0);
   return (
     <div className="space-y-5">
-      <PageHeader title="Bank" description="Bank accounts, statements and reconciliation" />
       <Tabs
         active={tab}
         tabs={[

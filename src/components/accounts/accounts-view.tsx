@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, Clock, Percent, W
 import { cn } from "@/lib/cn";
 import { D, formatINR } from "@/lib/money";
 import { apiFetch, qs } from "@/lib/client";
-import { AnimatedAmount, Badge, ButtonLink, Card, CardHeader, PageHeader, Segmented, Stagger, staggerItem, Tabs, TypeBadge } from "../ui";
+import { AnimatedAmount, Badge, ButtonLink, Card, CardHeader, Segmented, Stagger, staggerItem, Tabs, TypeBadge } from "../ui";
 import { DataTable, type Col } from "../data-table";
 import { FilterBar } from "../filter-bar";
 import { Bars, C, Donut, Lines } from "./charts";
@@ -59,7 +59,6 @@ export function AccountsView({ tab, period, filters, summary, charts, parties, b
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Accounts overview" description={`${period.label} · ${fmtDate(filters.from)} – ${fmtDate(filters.to)}`} actions={<ButtonLink href="/invoices?tab=create" variant="primary">+ Create invoice</ButtonLink>} />
       <Tabs
         active={tab}
         tabs={[{ id: "overview", label: "Overview", href: `/accounts${qs({ ...pick(filters), tab: undefined })}` }, { id: "ledger", label: "Ledger", href: `/accounts${qs({ ...pick(filters), tab: "ledger" })}` }, { id: "journal", label: "Journal & trial balance", href: `/accounts${qs({ ...pick(filters), tab: "journal" })}` }]}

@@ -2,10 +2,9 @@ import { requireSession } from "@/server/auth";
 import { can } from "@/server/core";
 import { currentPeriod } from "@/server/period";
 import { editorData } from "@/server/page-data";
-import { ButtonLink, PageHeader, Tabs } from "@/components/ui";
+import { Tabs } from "@/components/ui";
 import { InvoiceViewer, type ViewerInvoice } from "@/components/invoices/invoice-viewer";
 import { formatINR } from "@/lib/money";
-import { Plus, Upload } from "lucide-react";
 import { InvoiceList } from "@/components/invoices/invoice-list";
 import { InvoiceEditor } from "@/components/invoices/invoice-editor";
 import { InvoiceUpload } from "@/components/invoices/invoice-upload";
@@ -25,17 +24,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: SP 
   const recent = tab === "create" && write ? (await listInvoices(s.db, s.orgId, { sort: "created", pageSize: 8 })) : null;
   const viewer = tab === "view" ? await viewerData(s, one(sp.id)) : null;
   return (
-    <div className="space-y-5">
-      <PageHeader title="Invoices" description="Create, upload and track sales and purchase invoices" />
+    <div className="space-y-4">
       <Tabs
         active={tab}
-        tabs={[{ id: "all", label: "Invoice history", href: "/invoices" }, { id: "view", label: "View invoice", href: "/invoices?tab=view" }]}
-        actions={write && (
-          <>
-            <ButtonLink href="/invoices?tab=create" variant={tab === "create" ? "primary" : "secondary"}><Plus className="size-4" /> Create invoice</ButtonLink>
-            <ButtonLink href="/invoices?tab=upload" variant={tab === "upload" ? "primary" : "secondary"}><Upload className="size-4" /> Upload invoices</ButtonLink>
-          </>
-        )}
+        tabs={[
+          { id: "all", label: "Invoice history", href: "/invoices" },
+          { id: "view", label: "View invoice", href: "/invoices?tab=view" },
+          ...(write ? [{ id: "create", label: "Create invoice", href: "/invoices?tab=create" }, { id: "upload", label: "Upload invoices", href: "/invoices?tab=upload" }] : []),
+        ]}
       />
       {tab === "create" && write ? (
         <>

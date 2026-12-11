@@ -24,15 +24,15 @@ export function FilterBar({ filters, keep = [] }: { filters: FilterDef[]; keep?:
   };
   const active = filters.some((f) => sp.get(f.key));
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
       {filters.map((f) =>
         f.kind === "date" ? (
-          <label key={f.key} className="flex h-9 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[12.5px] text-muted shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_12px_-6px_rgb(29_29_27/0.2)]">
+          <label key={f.key} className="flex h-9 items-center gap-1 rounded-full bg-surface px-3 text-[12.5px] text-muted shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_12px_-6px_rgb(29_29_27/0.2)]">
             {f.label}
-            <input type="date" value={sp.get(f.key) ?? ""} onChange={(e) => set(f.key, e.target.value)} className="bg-transparent text-ink-2 outline-none" />
+            <input type="date" value={sp.get(f.key) ?? ""} onChange={(e) => set(f.key, e.target.value)} className="w-[104px] bg-transparent text-[12.5px] text-ink-2 outline-none" />
           </label>
         ) : (
-          <select key={f.key} value={sp.get(f.key) ?? ""} onChange={(e) => set(f.key, e.target.value)} className="h-9 rounded-full border-0 bg-surface px-3.5 text-[12.5px] font-medium text-ink shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_12px_-6px_rgb(29_29_27/0.2)]" aria-label={f.label}>
+          <select key={f.key} value={sp.get(f.key) ?? ""} onChange={(e) => set(f.key, e.target.value)} className="h-9 max-w-[136px] truncate rounded-full border-0 bg-surface px-3 text-[12.5px] font-medium text-ink shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_12px_-6px_rgb(29_29_27/0.2)]" aria-label={f.label}>
             <option value="">{f.label}: All</option>
             {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>

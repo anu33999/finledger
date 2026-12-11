@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, ChevronsLeft, ChevronsRight, FileText, Landmark, LayoutDashboard, LogOut, Menu, Percent, ScrollText, Search, Settings, X } from "lucide-react";
+import { Bell, ChevronsLeft, ChevronsRight, FileText, Landmark, LayoutDashboard, LogOut, Menu, Percent, ScrollText, Search, Settings, X, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { apiFetch } from "@/lib/client";
 import { ToastProvider } from "./ui";
@@ -15,6 +15,16 @@ const NAV = [
   { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/bank", label: "Bank", icon: Landmark },
   { href: "/gst", label: "GST", icon: Percent },
+];
+
+/** Title shown in the top bar for each section, so pages need no separate title block. */
+const PAGE_TITLES: { prefix: string; title: string; sub: string }[] = [
+  { prefix: "/accounts", title: "Accounts", sub: "Overview, ledger and journal" },
+  { prefix: "/invoices", title: "Invoices", sub: "Sales and purchase invoices" },
+  { prefix: "/bank", title: "Bank", sub: "Accounts, statements and reconciliation" },
+  { prefix: "/gst", title: "GST", sub: "Tax summary, rates and reports" },
+  { prefix: "/settings", title: "Settings", sub: "Business profile, team and preferences" },
+  { prefix: "/audit", title: "Audit log", sub: "Every change, who made it and when" },
 ];
 
 type Notif = { id: string; title: string; body: string; link: string | null; severity: string; readAt: string | null; createdAt: string };
@@ -87,6 +97,7 @@ export function Shell({ children, user, org, fyStart, canWrite }: { children: Re
     </div>
   );
 
+  const pageTitle = PAGE_TITLES.find((t) => path.startsWith(t.prefix));
   return (
     <ToastProvider>
       <div className="flex min-h-screen">
@@ -106,15 +117,22 @@ export function Shell({ children, user, org, fyStart, canWrite }: { children: Re
         </AnimatePresence>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {org.isDemo && <div className="mx-3 mt-3 rounded-xl bg-brand px-4 py-1.5 text-center text-[12px] text-white/85 lg:mx-6">Demonstration data — this workspace is separate from real business records.</div>}
-          <header className="sticky top-0 z-30 flex h-16 items-center gap-2 bg-canvas/80 px-4 backdrop-blur-md lg:pr-6 lg:pl-2">
+          <header className="sticky top-0 z-30 flex h-[68px] items-center gap-3 bg-canvas/85 px-4 backdrop-blur-md lg:pr-6 lg:pl-2">
             <button className="rounded-md p-1.5 text-muted hover:bg-line-soft lg:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Menu className="size-5" /></button>
-            <button onClick={() => setSearchOpen(true)} className="flex h-10 w-full min-w-0 max-w-[440px] items-center gap-2 rounded-xl bg-surface px-3.5 text-[13px] text-faint shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_14px_-6px_rgb(29_29_27/0.2)]">
+            {pageTitle && (
+              <div className="min-w-0 shrink-0 leading-tight">
+                <h1 className="text-[22px] font-bold tracking-[-0.03em] text-ink">{pageTitle.title}</h1>
+                <div className="hidden truncate text-[12px] text-muted md:block">{pageTitle.sub}</div>
+              </div>
+            )}
+            {org.isDemo && <span className="hidden shrink-0 rounded-full bg-[#fbefd2] px-2.5 py-1 text-[11.5px] font-semibold text-[#8a5f05] md:inline" title="Demonstration data. This workspace is separate from real business records.">Demo data</span>}
+            <button onClick={() => setSearchOpen(true)} className="mx-auto flex h-10 w-full min-w-0 max-w-[420px] items-center gap-2 rounded-xl bg-surface px-3.5 text-[13px] text-faint shadow-[var(--shadow-card)] transition-shadow hover:shadow-[0_4px_14px_-6px_rgb(29_29_27/0.2)]">
               <Search className="size-3.5" />
-              <span className="truncate">Search invoices, customers, UTR, GSTIN, amounts…</span>
+              <span className="truncate">Search invoices, customers, UTR, GSTIN…</span>
               <kbd className="ml-auto hidden rounded border border-line bg-surface px-1.5 text-[10.5px] text-muted sm:block">⌘K</kbd>
             </button>
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
+              {!path.startsWith("/invoices") && <Link href="/invoices?tab=create" className="hidden h-10 items-center gap-1.5 rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white shadow-[0_6px_16px_-8px_rgb(29_29_27/0.6)] transition-transform hover:-translate-y-px active:scale-[0.97] md:inline-flex"><Plus className="size-4" /> New invoice</Link>}
               <select value={fyStart} onChange={(e) => setFy(Number(e.target.value))} className="hidden h-10 rounded-xl bg-surface px-3 text-[13px] font-medium text-ink shadow-[var(--shadow-card)] sm:block" aria-label="Financial year">
                 {fyOptions.map((y) => <option key={y} value={y}>FY {y}-{String((y + 1) % 100).padStart(2, "0")}</option>)}
               </select>
@@ -172,7 +190,7 @@ export function Shell({ children, user, org, fyStart, canWrite }: { children: Re
               </div>
             </div>
           </header>
-          <main className="w-full max-w-[1680px] flex-1 px-4 pt-2 pb-8 lg:pr-6 lg:pl-2">
+          <main className="w-full max-w-[1680px] flex-1 px-4 pt-1 pb-8 lg:pr-6 lg:pl-2">
             <motion.div key={path} initial={{ opacity: 0, y: 12, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }} transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}>
               {children}
             </motion.div>
