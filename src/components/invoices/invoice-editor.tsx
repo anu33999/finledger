@@ -11,6 +11,7 @@ import { calculateInvoice, INDIAN_STATES, isUTForGST, supplyTypeFor, type Invoic
 import { todayISO } from "@/lib/status";
 import type { EditorData } from "@/server/page-data";
 import { Button, Card, Dialog, Field, Input, Select, Switch, Textarea, useToast, Segmented } from "../ui";
+import { LetterheadButton, LetterheadPaper } from "./letterhead";
 import { PartyDialog, type PartyLite } from "./party-dialog";
 import { fmtDate } from "../accounts/accounts-view";
 
@@ -209,19 +210,24 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
             </div>
           ) : <span>Click any dashed box to edit it. Totals update as you type.</span>}
           {mode === "create" && <span className="hidden md:inline">Click any dashed box to edit it. Totals update as you type.</span>}
+          <div className="flex items-center gap-3">
+          {f.type === "sales" && <LetterheadButton letterhead={p.letterhead} canEdit={data.canSetLetterhead} />}
           <label className="flex items-center gap-2">Prices
             <select value={f.pricingMode} onChange={(e) => set("pricingMode", e.target.value as "exclusive" | "inclusive")} className="rounded-lg border border-line bg-surface px-2 py-1 text-[12.5px] text-ink-2">
               <option value="exclusive">exclude GST</option>
               <option value="inclusive">include GST</option>
             </select>
           </label>
+          </div>
         </div>
 
-        <div className="bento-rise rounded-[22px] bg-white p-6 shadow-[var(--shadow-card)] sm:p-9">
+        <LetterheadPaper lh={f.type === "sales" ? p.letterhead : null} className="bento-rise rounded-[22px] bg-white shadow-[var(--shadow-card)]" pad="p-6 sm:p-9">
           {/* Header */}
           <div className="flex flex-wrap items-start justify-between gap-6 border-b border-line pb-6">
             <div className="max-w-[340px]">
-              {seller ? (
+              {seller && p.letterhead ? (
+                seller.gstin ? <div className="text-[12.5px] text-muted">GSTIN <span className="font-medium text-ink-2">{seller.gstin}</span></div> : null
+              ) : seller ? (
                 <>
                   {p.logoDataUrl ? <img src={p.logoDataUrl} alt="" className="mb-2 h-9 w-auto" /> : null}
                   <div className="text-[17px] font-semibold text-ink">{seller.name}</div>
@@ -377,13 +383,13 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
                 <input value={f.additionalCharges === "0" ? "" : f.additionalCharges} onChange={(e) => set("additionalCharges", e.target.value)} inputMode="decimal" placeholder="0.00" aria-label="Additional charges amount" className={cn(tf, "tnum w-28 py-1 text-right", bad(badAmt(f.additionalCharges)))} />
               </div>
               {calc && Number(calc.roundOff) !== 0 && <TSum l="Round off" v={calc.roundOff} />}
-              <div className="mt-2 flex items-baseline justify-between rounded-xl bg-ink px-4 py-3 text-white">
+              <div className="mt-2 flex items-baseline justify-between rounded-xl bg-hero px-4 py-3 text-white">
                 <span className="text-[13px] font-medium">Total</span>
                 <span className="tnum text-[20px] font-semibold">{formatINR(calc?.grandTotal ?? "0")}</span>
               </div>
             </div>
           </div>
-        </div>
+        </LetterheadPaper>
 
         <AnimatePresence>
           {errors && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-xl bg-danger-bg px-4 py-2.5 text-[13px] text-danger" role="alert">{errors}</motion.div>}
@@ -697,14 +703,21 @@ export function InvoicePaper({ f, calc, data, party, supplyType, customNumber, c
   const seller = f.type === "sales" ? { name: p.companyName, addr: p.address, gstin: p.gstin, state: p.state } : { name: party?.name ?? "Vendor", addr: party?.billingAddress ?? "", gstin: party?.gstin, state: party?.state };
   const buyer = f.type === "sales" ? { name: party?.name ?? "Customer", addr: party?.billingAddress ?? "", gstin: party?.gstin, state: party?.state } : { name: p.companyName, addr: p.address, gstin: p.gstin, state: p.state };
   const number = f.type === "sales" && !customNumber ? p.nextNumber : f.number || "—";
+  const lh = f.type === "sales" ? p.letterhead : null;
   return (
-    <div className={cn("rounded-[22px] bg-white shadow-[var(--shadow-card)]", compact ? "p-5 text-[11.5px]" : "p-8 text-[12.5px]")}>
+    <LetterheadPaper lh={lh} className={cn("rounded-[22px] bg-white shadow-[var(--shadow-card)]", compact ? "text-[11.5px]" : "text-[12.5px]")} pad={compact ? "p-5" : "p-8"}>
       <div className="flex items-start justify-between gap-4">
         <div>
-          {f.type === "sales" && p.logoDataUrl ? <img src={p.logoDataUrl} alt="" className="mb-2 h-8 w-auto" /> : null}
-          <div className="text-[14px] font-semibold text-ink">{seller.name}</div>
-          <div className="whitespace-pre-line text-muted">{seller.addr}</div>
-          {seller.gstin && <div className="text-muted">GSTIN {seller.gstin}</div>}
+          {lh ? (
+            seller.gstin && <div className="text-muted">GSTIN <span className="font-medium text-ink-2">{seller.gstin}</span></div>
+          ) : (
+            <>
+              {f.type === "sales" && p.logoDataUrl ? <img src={p.logoDataUrl} alt="" className="mb-2 h-8 w-auto" /> : null}
+              <div className="text-[14px] font-semibold text-ink">{seller.name}</div>
+              <div className="whitespace-pre-line text-muted">{seller.addr}</div>
+              {seller.gstin && <div className="text-muted">GSTIN {seller.gstin}</div>}
+            </>
+          )}
         </div>
         <div className="text-right">
           <div className="text-[15px] font-semibold tracking-tight">{f.type === "sales" ? "Tax invoice" : "Purchase invoice"}</div>
@@ -768,6 +781,6 @@ export function InvoicePaper({ f, calc, data, party, supplyType, customNumber, c
           {f.terms && <div className="sm:col-span-2"><div className="text-[10.5px] tracking-wide text-faint uppercase">Terms</div><div className="whitespace-pre-line">{f.terms}</div></div>}
         </div>
       )}
-    </div>
+    </LetterheadPaper>
   );
 }

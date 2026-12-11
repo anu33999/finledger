@@ -270,9 +270,9 @@ export function InvoiceDetail({ d, credits, history, banks, perms, draftEditor }
 
 function Stat({ label, value, sub, tone, bg, dark }: { label: string; value: string; sub?: string; tone?: string; bg?: string; dark?: boolean }) {
   return (
-    <motion.div variants={staggerItem} className={cn("tile-lift rounded-[22px] p-5", dark ? "bg-brand" : bg ?? "bg-surface")}>
+    <motion.div variants={staggerItem} className={cn("tile-lift rounded-[22px] p-5", dark ? "bg-hero" : bg ?? "bg-surface")}>
       <div className={cn("text-[13px] font-medium", dark ? "text-white/60" : "text-ink-2")}>{label}</div>
-      <AnimatedAmount value={value} className={cn("mt-2 block text-[26px] leading-tight font-bold tracking-[-0.03em]", dark ? "text-[#86efac]" : tone)} />
+      <AnimatedAmount value={value} className={cn("mt-2 block text-[26px] leading-tight font-bold tracking-[-0.03em]", dark ? "text-[#bbf7d0]" : tone)} />
       {sub && <div className={cn("mt-1 text-[12.5px]", dark ? "text-white/50" : "text-muted")}>{sub}</div>}
     </motion.div>
   );

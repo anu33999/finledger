@@ -1,7 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import * as t from "@/db/schema";
-import type { Ctx } from "./core";
+import { can, type Ctx } from "./core";
 import { activeTaxRates, listParties } from "./invoices";
 import { listBankAccounts } from "./bank";
 
@@ -18,9 +18,10 @@ export async function editorData(ctx: Ctx) {
   return {
     profile: {
       companyName: profile.companyName, address: profile.address, state: profile.state, stateIsUT: profile.stateIsUT, gstin: profile.gstin, email: profile.email, phone: profile.phone,
-      logoDataUrl: profile.logoDataUrl, bankDetails: profile.bankDetails, paymentInstructions: profile.paymentInstructions, defaultTerms: profile.defaultTerms,
+      logoDataUrl: profile.logoDataUrl, letterhead: profile.letterhead ?? null, bankDetails: profile.bankDetails, paymentInstructions: profile.paymentInstructions, defaultTerms: profile.defaultTerms,
       nextNumber: `${profile.invoicePrefix}${String(profile.nextInvoiceSeq).padStart(4, "0")}`,
     },
+    canSetLetterhead: can(ctx.role, "settings.manage"),
     settings: { taxRounding: settings.taxRounding as "line" | "invoice", roundOffTotal: settings.roundOffTotal },
     parties: parties.map((p) => ({ id: p.id, kind: p.kind, name: p.name, gstin: p.gstin, state: p.state, country: p.country, billingAddress: p.billingAddress, email: p.email })),
     rates: rates.map((r) => ({ id: r.id, name: r.name, percentage: r.percentage, category: r.category, active: active.some((a) => a.id === r.id), effectiveFrom: r.effectiveFrom, effectiveTo: r.effectiveTo })),

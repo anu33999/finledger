@@ -29,9 +29,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <div className="grid min-h-screen place-items-center bg-canvas p-4">
       <div className="grid w-full max-w-[920px] gap-3.5 md:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="bento-rise hidden flex-col rounded-[22px] bg-brand p-8 text-white md:flex">
+        <div className="bento-rise hidden flex-col rounded-[22px] bg-hero p-8 text-white md:flex">
           <div className="flex items-center gap-2.5">
-            <div className="grid size-9 place-items-center rounded-xl bg-white text-[15px] font-bold text-brand">F</div>
+            <div className="grid size-9 place-items-center rounded-xl bg-white text-[15px] font-bold text-hero">F</div>
             <span className="text-[16px] font-bold tracking-tight">FinLedger</span>
           </div>
           <div className="mt-auto pt-16">

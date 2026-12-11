@@ -9,7 +9,6 @@ import { formatINR } from "@/lib/money";
 import { apiFetch, qs } from "@/lib/client";
 import { todayISO } from "@/lib/status";
 import { AnimatedAmount, Badge, Button, Card, CardHeader, Dialog, Field, Input, Select, Stagger, staggerItem, Switch, Textarea, useToast } from "../ui";
-import { FilterBar } from "../filter-bar";
 import { Bars, C } from "../accounts/charts";
 import { fmtDate } from "../accounts/accounts-view";
 
@@ -20,79 +19,81 @@ type Rate = { id: string; name: string; percentage: string; category: "standard"
 
 const CATEGORY = { standard: "Standard", zero_rated: "Zero-rated", exempt: "Exempt", non_taxable: "Non-taxable" } as const;
 
-export function GstOverview({ totals, breakdowns, period, parties, rates }: { totals: Totals; breakdowns: Breakdowns; period: { from: string; to: string; label: string }; parties: { value: string; label: string }[]; rates: Rate[] }) {
-  const cards: { l: string; v: string; sub?: string; tone?: string; bg: string; dark?: boolean }[] = [
-    { l: "Taxable sales", v: totals.taxableSales, bg: "bg-[#e4e7ff]", tone: "text-sales" },
-    { l: "Output GST collected", v: totals.outputTax, bg: "bg-brand", tone: "text-[#c4b5fd]", dark: true },
-    { l: "Taxable purchases", v: totals.taxablePurchases, bg: "bg-[#fde3ef]", tone: "text-purchase" },
-    { l: "Input GST paid", v: totals.inputTax, bg: "bg-[#ede8fd]", tone: "text-[#6d28d9]" },
-    { l: "Eligible input credit", v: totals.eligibleItc, sub: "Purchases from GST-registered vendors", bg: "bg-[#dcf2e3]", tone: "text-paid" },
-    { l: "Net GST position", v: totals.netLiability, sub: Number(totals.netLiability) < 0 ? "Credit carried forward" : "Output minus eligible credit", tone: Number(totals.netLiability) > 0 ? "text-[#8a5f05]" : "text-paid", bg: Number(totals.netLiability) > 0 ? "bg-[#fbefd2]" : "bg-[#dcf2e3]" },
-    { l: "Zero-rated / exempt sales", v: totals.exemptSales, bg: "bg-surface" },
-    { l: "Credit note GST adjustment", v: totals.creditNoteTax, bg: "bg-surface" },
+export function GstOverview({ totals, breakdowns }: { totals: Totals; breakdowns: Breakdowns }) {
+  const net = Number(totals.netLiability);
+  const out = Number(totals.outputTax), itc = Number(totals.eligibleItc);
+  const outPct = out + itc > 0 ? (out / (out + itc)) * 100 : 50;
+  const cards: { l: string; v: string; sub?: string; tone: string; bg: string }[] = [
+    { l: "Output GST", v: totals.outputTax, sub: "Collected on sales", bg: "bg-[#ede8fd]", tone: "text-[#6d28d9]" },
+    { l: "Input GST", v: totals.inputTax, sub: `On purchases of ${formatINR(totals.taxablePurchases, { compact: true })}`, bg: "bg-[#fde3ef]", tone: "text-purchase" },
+    { l: "Eligible input credit", v: totals.eligibleItc, sub: "From GST-registered vendors", bg: "bg-[#dcf2e3]", tone: "text-paid" },
+    { l: "Taxable sales", v: totals.taxableSales, sub: Number(totals.exemptSales) ? `Plus ${formatINR(totals.exemptSales, { compact: true })} zero-rated / exempt` : "No exempt sales", bg: "bg-[#e4e7ff]", tone: "text-sales" },
   ];
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-        <div className="text-[13px] text-muted">{period.label} · {fmtDate(period.from)} – {fmtDate(period.to)} · recognised on invoice date</div>
-        <FilterBar
-          filters={[
-            { key: "from", label: "From", kind: "date" },
-            { key: "to", label: "To", kind: "date" },
-            { key: "type", label: "Type", options: [{ value: "sales", label: "Sales" }, { value: "purchase", label: "Purchases" }] },
-            { key: "party", label: "Party", options: parties },
-            { key: "rate", label: "Rate", options: [...new Set(rates.map((r) => r.name))].map((n) => ({ value: n, label: n })) },
-          ]}
-        />
-      </div>
-      <Stagger className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-4">
+      <Stagger className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <motion.div variants={staggerItem} className="col-span-2 xl:row-span-2">
+          <div className="tile-lift flex h-full flex-col rounded-[22px] bg-hero p-5 text-white">
+            <div className="text-[13px] font-medium text-white/70">{net < 0 ? "GST credit carried forward" : "Net GST to pay"}</div>
+            <AnimatedAmount value={String(Math.abs(net).toFixed(2))} className="mt-1.5 block text-[38px] leading-none font-bold tracking-[-0.04em] text-[#bbf7d0]" />
+            <div className="mt-1.5 text-[12.5px] text-white/60">Output GST minus eligible input credit{Number(totals.creditNoteTax) ? ` · credit notes ${formatINR(totals.creditNoteTax, { compact: true })}` : ""}</div>
+            <div className="mt-auto pt-5">
+              <div className="flex h-2 overflow-hidden rounded-full bg-white/15">
+                <motion.span className="h-full rounded-full bg-[#c4b5fd]" initial={{ width: 0 }} animate={{ width: `${outPct}%` }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.2 }} />
+                <motion.span className="ml-1 h-full rounded-full bg-[#86efac]" initial={{ width: 0 }} animate={{ width: `calc(${100 - outPct}% - 4px)` }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.35 }} />
+              </div>
+              <div className="mt-2 flex justify-between text-[12.5px] font-medium">
+                <span className="text-[#ddd6fe]">Output {formatINR(totals.outputTax, { compact: true })}</span>
+                <span className="text-[#bbf7d0]">Credit {formatINR(totals.eligibleItc, { compact: true })}</span>
+              </div>
+            </div>
+          </div>
+        </motion.div>
         {cards.map((c) => (
           <motion.div key={c.l} variants={staggerItem}>
-            <div className={cn("tile-lift h-full rounded-[22px] p-5", c.bg)}>
-              <div className={cn("text-[13px] font-medium", c.dark ? "text-white/60" : "text-ink-2")}>{c.l}</div>
-              <AnimatedAmount value={c.v} className={cn("mt-2 block text-[26px] leading-tight font-bold tracking-[-0.03em]", c.tone)} />
-              {c.sub && <div className={cn("mt-1 text-[12.5px]", c.dark ? "text-white/50" : "text-muted")}>{c.sub}</div>}
+            <div className={cn("tile-lift h-full rounded-[20px] px-4 py-3.5", c.bg)}>
+              <div className="text-[12.5px] font-medium text-ink-2">{c.l}</div>
+              <AnimatedAmount value={c.v} className={cn("mt-1 block text-[21px] leading-tight font-bold tracking-[-0.03em]", c.tone)} />
+              {c.sub && <div className="mt-0.5 truncate text-[11.5px] text-muted">{c.sub}</div>}
             </div>
           </motion.div>
         ))}
       </Stagger>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <div className="grid gap-3 lg:grid-cols-6">
+        <Card className="lg:col-span-4">
           <CardHeader title="Output vs input GST" description="By month" />
-          <div className="px-3 pb-3"><Bars data={breakdowns.monthly} x="month" series={[{ key: "output", name: "Output GST", color: C.gst }, { key: "input", name: "Input GST", color: C.gstSoft }]} /></div>
+          <div className="px-3 pb-3"><Bars height={210} data={breakdowns.monthly} x="month" series={[{ key: "output", name: "Output GST", color: C.gst }, { key: "input", name: "Input GST", color: C.gstSoft }]} /></div>
         </Card>
-        <Card>
+        <Card className="lg:col-span-2">
           <CardHeader title="Tax components" />
           <table className="w-full text-[13px]">
-            <thead className="border-y border-line bg-canvas text-left text-[11.5px] text-muted"><tr><th className="px-5 py-2 font-medium" /><th className="px-3 py-2 text-right font-medium">Output</th><th className="px-5 py-2 text-right font-medium">Input</th></tr></thead>
+            <thead className="border-y border-line-soft bg-canvas/60 text-left text-[11.5px] text-muted"><tr><th className="px-5 py-2 font-medium" /><th className="px-3 py-2 text-right font-medium">Output</th><th className="px-5 py-2 text-right font-medium">Input</th></tr></thead>
             <tbody className="divide-y divide-line-soft">
               {(["cgst", "sgst", "igst"] as const).map((k) => (
                 <tr key={k}><td className="px-5 py-2.5 font-medium">{k === "sgst" ? "SGST / UTGST" : k.toUpperCase()}</td><td className="tnum px-3 py-2.5 text-right">{formatINR(totals.outputSplit[k])}</td><td className="tnum px-5 py-2.5 text-right">{formatINR(totals.inputSplit[k])}</td></tr>
               ))}
             </tbody>
           </table>
-          <div className="flex gap-2 px-5 py-4 text-[12px] text-muted"><Info className="mt-0.5 size-3.5 shrink-0" /> Intra-state supplies split equally into CGST and SGST (UTGST for union territories). Inter-state supplies use IGST.</div>
+          <div className="flex gap-2 px-5 py-3.5 text-[12px] text-muted"><Info className="mt-0.5 size-3.5 shrink-0" /> Within a state, GST splits equally into CGST and SGST (UTGST in union territories). Between states it is IGST.</div>
         </Card>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <GroupTable title="By tax rate" rows={breakdowns.byRate} />
-        <GroupTable title="By customer / vendor" rows={breakdowns.byParty.slice(0, 15)} />
+        <div className="lg:col-span-2"><GroupTable compact title="By tax rate" rows={breakdowns.byRate} /></div>
+        <div className="lg:col-span-4"><GroupTable title="By customer / vendor" rows={breakdowns.byParty.slice(0, 15)} /></div>
       </div>
       <p className="text-[12px] text-faint">These are management summaries from your invoices. They are not a GST return and are not formatted for filing. Have figures reviewed by your tax adviser before filing.</p>
     </div>
   );
 }
 
-function GroupTable({ title, rows }: { title: string; rows: Group[] }) {
+function GroupTable({ title, rows, compact }: { title: string; rows: Group[]; compact?: boolean }) {
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader title={title} />
       {rows.length === 0 ? <div className="px-5 pb-5 text-[13px] text-muted">No finalised invoices in this period.</div> : (
         <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]">
-            <thead className="border-y border-line bg-canvas text-left text-[11px] text-muted"><tr><th className="px-5 py-2 font-medium" /><th className="px-2 py-2 text-right font-medium">Sales taxable</th><th className="px-2 py-2 text-right font-medium">Output GST</th><th className="px-2 py-2 text-right font-medium">Purchase taxable</th><th className="px-5 py-2 text-right font-medium">Input GST</th></tr></thead>
+            <thead className="border-y border-line-soft bg-canvas/60 text-left text-[11px] text-muted"><tr><th className="px-5 py-2 font-medium" />{!compact && <th className="px-2 py-2 text-right font-medium">Sales taxable</th>}<th className="px-2 py-2 text-right font-medium">Output GST</th>{!compact && <th className="px-2 py-2 text-right font-medium">Purchase taxable</th>}<th className="px-5 py-2 text-right font-medium">Input GST</th></tr></thead>
             <tbody className="divide-y divide-line-soft">
-              {rows.map((r) => <tr key={r.key}><td className="max-w-[220px] truncate px-5 py-2 font-medium" title={r.key}>{r.key}</td><td className="tnum px-2 py-2 text-right">{formatINR(r.salesTaxable)}</td><td className="tnum px-2 py-2 text-right">{formatINR(r.salesTax)}</td><td className="tnum px-2 py-2 text-right">{formatINR(r.purchaseTaxable)}</td><td className="tnum px-5 py-2 text-right">{formatINR(r.purchaseTax)}</td></tr>)}
+              {rows.map((r) => <tr key={r.key}><td className="max-w-[220px] truncate px-5 py-2 font-medium" title={r.key}>{r.key}</td>{!compact && <td className="tnum px-2 py-2 text-right">{formatINR(r.salesTaxable)}</td>}<td className="tnum px-2 py-2 text-right">{formatINR(r.salesTax)}</td>{!compact && <td className="tnum px-2 py-2 text-right">{formatINR(r.purchaseTaxable)}</td>}<td className="tnum px-5 py-2 text-right">{formatINR(r.purchaseTax)}</td></tr>)}
             </tbody>
           </table>
         </div>

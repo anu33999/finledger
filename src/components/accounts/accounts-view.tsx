@@ -3,9 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, CircleDollarSign, Clock, FileText, Landmark, Percent, Receipt, Scale, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, Clock, Percent, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { formatINR } from "@/lib/money";
+import { D, formatINR } from "@/lib/money";
 import { apiFetch, qs } from "@/lib/client";
 import { AnimatedAmount, Badge, ButtonLink, Card, CardHeader, PageHeader, Segmented, Stagger, staggerItem, Tabs, TypeBadge } from "../ui";
 import { DataTable, type Col } from "../data-table";
@@ -36,148 +36,135 @@ const CARD_STYLE: Record<CardKind, { box: string; icon: string; value: string }>
   overdue: { box: "bg-[#fde6d6]", icon: "bg-overdue text-white", value: "text-overdue" },
   gst: { box: "bg-[#ede8fd]", icon: "bg-[#7c3aed] text-white", value: "text-[#6d28d9]" },
 };
-/** Grid spans for the bento layout (4 columns on wide screens). */
-const SPAN: Record<string, string> = { "Total invoiced": "sm:col-span-2", "Bank credits": "sm:col-span-2", "Bank debits": "sm:col-span-2" };
-const ORDER = ["Received", "Paid out", "Pending receivables", "Pending payables", "Total invoiced", "Sales invoices", "Purchase invoices", "Partially paid", "Overdue", "GST collected", "GST paid", "Bank credits", "Bank debits"];
 
 export function AccountsView({ tab, period, filters, summary, charts, parties, banks }: { tab: string; period: { from: string; to: string; label: string }; filters: { from: string; to: string; partyId?: string; type?: string; bankAccountId?: string }; summary: Summary; charts: Charts; parties: Opt[]; banks: Opt[] }) {
   const base = { from: filters.from, to: filters.to };
   const inv = (o: Record<string, string>) => `/invoices${qs({ ...base, ...o })}`;
   const keep = qs({ tab, from: filters.from === period.from ? undefined : filters.from, to: filters.to === period.to ? undefined : filters.to }).slice(1);
 
-  const net = Number(summary.netCashFlow) < 0 ? "out" : "in";
+  const gstNet = D(String(summary.gstCollected)).minus(String(summary.gstPaid));
   const cards: { label: string; value: string; sub?: string; href: string; icon: React.ElementType; kind: CardKind }[] = [
-    { label: "Total invoiced", value: String(summary.totalInvoiced), sub: `${nInv(Number(summary.salesCount) + Number(summary.purchaseCount))} (finalised)`, href: inv({}), icon: FileText, kind: "total" },
-    { label: "Sales invoices", value: String(summary.salesTotal), sub: nInv(summary.salesCount), href: inv({ type: "sales" }), icon: ArrowUpRight, kind: "sales" },
-    { label: "Purchase invoices", value: String(summary.purchaseTotal), sub: nInv(summary.purchaseCount), href: inv({ type: "purchase" }), icon: ArrowDownLeft, kind: "purchase" },
-    { label: "Received", value: String(summary.received), sub: "Customer payments", href: `/bank?tab=transactions&dir=credit`, icon: Wallet, kind: "in" },
-    { label: "Paid out", value: String(summary.paid), sub: "Vendor payments", href: `/bank?tab=transactions&dir=debit`, icon: Banknote, kind: "out" },
-    { label: "Pending receivables", value: String(summary.pendingReceivables), sub: "Open sales balance", href: inv({ type: "sales", status: "open" }), icon: Clock, kind: "pending" },
-    { label: "Pending payables", value: String(summary.pendingPayables), sub: "Open purchase balance", href: inv({ type: "purchase", status: "open" }), icon: Clock, kind: "pending" },
-    { label: "Partially paid", value: String(summary.partiallyPaidOutstanding), sub: `${nInv(summary.partiallyPaidCount)} outstanding`, href: inv({ status: "partially_paid" }), icon: CircleDollarSign, kind: "partial" },
+    { label: "Received", value: String(summary.received), sub: "From customers", href: `/bank?tab=transactions&dir=credit`, icon: Wallet, kind: "in" },
+    { label: "Paid out", value: String(summary.paid), sub: "To vendors", href: `/bank?tab=transactions&dir=debit`, icon: Banknote, kind: "out" },
+    { label: "To receive", value: String(summary.pendingReceivables), sub: Number(summary.partiallyPaidCount) ? `${nInv(summary.partiallyPaidCount)} part-paid` : "Open sales", href: inv({ type: "sales", status: "open" }), icon: Clock, kind: "pending" },
+    { label: "To pay", value: String(summary.pendingPayables), sub: "Open purchases", href: inv({ type: "purchase", status: "open" }), icon: Clock, kind: "pending" },
+    { label: "Sales", value: String(summary.salesTotal), sub: nInv(summary.salesCount), href: inv({ type: "sales" }), icon: ArrowUpRight, kind: "sales" },
+    { label: "Purchases", value: String(summary.purchaseTotal), sub: nInv(summary.purchaseCount), href: inv({ type: "purchase" }), icon: ArrowDownLeft, kind: "purchase" },
     { label: "Overdue", value: String(summary.overdueAmount), sub: `${nInv(summary.overdueCount)} past due`, href: inv({ status: "overdue" }), icon: AlertTriangle, kind: "overdue" },
-    { label: "Bank credits", value: String(summary.credited), sub: "Excludes own-account transfers", href: `/bank?tab=transactions&dir=credit`, icon: Landmark, kind: "in" },
-    { label: "Bank debits", value: String(summary.debited), sub: "Excludes own-account transfers", href: `/bank?tab=transactions&dir=debit`, icon: Landmark, kind: "out" },
-    { label: "Net cash flow", value: String(summary.netCashFlow), sub: "Credits minus debits", href: `/bank?tab=transactions`, icon: Scale, kind: net },
-    { label: "GST collected", value: String(summary.gstCollected), sub: "Output tax on sales", href: `/gst`, icon: Percent, kind: "gst" },
-    { label: "GST paid", value: String(summary.gstPaid), sub: "Input tax on purchases", href: `/gst`, icon: Receipt, kind: "gst" },
+    { label: gstNet.lt(0) ? "GST credit" : "GST payable", value: gstNet.abs().toFixed(2), sub: `Collected ${formatINR(summary.gstCollected, { compact: true })} · paid ${formatINR(summary.gstPaid, { compact: true })}`, href: `/gst`, icon: Percent, kind: "gst" },
   ];
 
   const distColors = [C.paid, C.amber, C.blue, C.red];
   const distTotal = charts.distribution.reduce((a, d) => a + d.count, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader title="Accounts overview" description={`${period.label} · ${fmtDate(filters.from)} – ${fmtDate(filters.to)}`} actions={<ButtonLink href="/invoices?tab=create" variant="primary">+ Create invoice</ButtonLink>} />
-      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-        <Tabs active={tab} tabs={[{ id: "overview", label: "Overview", href: `/accounts${qs({ ...pick(filters), tab: undefined })}` }, { id: "ledger", label: "Ledger", href: `/accounts${qs({ ...pick(filters), tab: "ledger" })}` }, { id: "journal", label: "Journal & trial balance", href: `/accounts${qs({ ...pick(filters), tab: "journal" })}` }]} />
-        <FilterBar
-          keep={keep ? keep.split("&").map((x) => x.split("=")[0]) : ["tab"]}
-          filters={[
-            { key: "from", label: "From", kind: "date" },
-            { key: "to", label: "To", kind: "date" },
-            { key: "type", label: "Type", options: [{ value: "sales", label: "Sales" }, { value: "purchase", label: "Purchase" }] },
-            { key: "party", label: "Party", options: parties },
-            { key: "bank", label: "Bank", options: banks },
-          ]}
-        />
-      </div>
+      <Tabs
+        active={tab}
+        tabs={[{ id: "overview", label: "Overview", href: `/accounts${qs({ ...pick(filters), tab: undefined })}` }, { id: "ledger", label: "Ledger", href: `/accounts${qs({ ...pick(filters), tab: "ledger" })}` }, { id: "journal", label: "Journal & trial balance", href: `/accounts${qs({ ...pick(filters), tab: "journal" })}` }]}
+        actions={
+          <FilterBar
+            keep={keep ? keep.split("&").map((x) => x.split("=")[0]) : ["tab"]}
+            filters={[
+              { key: "from", label: "From", kind: "date" },
+              { key: "to", label: "To", kind: "date" },
+              { key: "type", label: "Type", options: [{ value: "sales", label: "Sales" }, { value: "purchase", label: "Purchase" }] },
+              { key: "party", label: "Party", options: parties },
+              { key: "bank", label: "Bank", options: banks },
+            ]}
+          />
+        }
+      />
 
       {tab === "overview" && (
         <>
-          <Stagger className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <Stagger className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {(() => {
               const netV = Number(summary.netCashFlow);
               const cr = Number(summary.credited), dr = Number(summary.debited);
               const inPct = cr + dr > 0 ? (cr / (cr + dr)) * 100 : 50;
               return (
-                <motion.div variants={staggerItem} className="sm:col-span-2 xl:row-span-2">
-                  <Link href="/bank?tab=transactions" className="tile-lift flex h-full min-h-[200px] flex-col rounded-[22px] bg-brand p-6 text-white">
-                    <div className="flex items-center justify-between text-[13.5px] font-medium text-white/60">
-                      Net cash flow
-                      <span className="grid size-9 place-items-center rounded-full bg-white/10"><Scale className="size-4" /></span>
-                    </div>
-                    <AnimatedAmount value={String(summary.netCashFlow)} className={cn("mt-3 block text-[44px] leading-none font-bold tracking-[-0.04em]", netV < 0 ? "text-[#fca5a5]" : "text-[#86efac]")} />
-                    <div className="mt-2 text-[13px] text-white/55">Bank credits minus debits for {period.label}</div>
-                    <div className="mt-auto pt-6">
-                      <div className="flex h-2.5 overflow-hidden rounded-full bg-white/10">
-                        <motion.span className="h-full rounded-full bg-[#4ade80]" initial={{ width: 0 }} animate={{ width: `${inPct}%` }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.2 }} />
-                        <motion.span className="ml-1 h-full rounded-full bg-[#f87171]" initial={{ width: 0 }} animate={{ width: `calc(${100 - inPct}% - 4px)` }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.35 }} />
+                <motion.div variants={staggerItem} className="col-span-2 xl:row-span-2">
+                  <Link href="/bank?tab=transactions" className="tile-lift flex h-full flex-col rounded-[22px] bg-hero p-5 text-white">
+                    <div className="text-[13px] font-medium text-white/70">Net cash flow</div>
+                    <AnimatedAmount value={String(summary.netCashFlow)} className={cn("mt-1.5 block text-[38px] leading-none font-bold tracking-[-0.04em]", netV < 0 ? "text-[#fecaca]" : "text-[#bbf7d0]")} />
+                    <div className="mt-1.5 text-[12.5px] text-white/60">Bank credits minus debits, {period.label}</div>
+                    <div className="mt-auto pt-5">
+                      <div className="flex h-2 overflow-hidden rounded-full bg-white/15">
+                        <motion.span className="h-full rounded-full bg-[#86efac]" initial={{ width: 0 }} animate={{ width: `${inPct}%` }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.2 }} />
+                        <motion.span className="ml-1 h-full rounded-full bg-[#fca5a5]" initial={{ width: 0 }} animate={{ width: `calc(${100 - inPct}% - 4px)` }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.35 }} />
                       </div>
-                      <div className="mt-2.5 flex justify-between text-[12.5px]">
-                        <span className="text-[#86efac]">In {formatINR(summary.credited, { compact: true })}</span>
-                        <span className="text-[#fca5a5]">Out {formatINR(summary.debited, { compact: true })}</span>
+                      <div className="mt-2 flex justify-between text-[12.5px] font-medium">
+                        <span className="text-[#bbf7d0]">In {formatINR(summary.credited, { compact: true })}</span>
+                        <span className="text-[#fecaca]">Out {formatINR(summary.debited, { compact: true })}</span>
                       </div>
                     </div>
                   </Link>
                 </motion.div>
               );
             })()}
-            {ORDER.map((name) => cards.find((c) => c.label === name)!).map((c) => (
-              <motion.div key={c.label} variants={staggerItem} className={SPAN[c.label]}>
-                <Link href={c.href} className={cn("tile-lift group flex h-full flex-col rounded-[22px] p-5", CARD_STYLE[c.kind].box)}>
-                  <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-ink-2">
+            {cards.map((c) => (
+              <motion.div key={c.label} variants={staggerItem}>
+                <Link href={c.href} className={cn("tile-lift group flex h-full flex-col rounded-[20px] px-4 py-3.5", CARD_STYLE[c.kind].box)}>
+                  <div className="flex items-center justify-between gap-2 text-[12.5px] font-medium text-ink-2">
                     {c.label}
-                    <span className={cn("grid size-8 shrink-0 place-items-center rounded-full transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-110", CARD_STYLE[c.kind].icon)}><c.icon className="size-4" /></span>
+                    <span className={cn("grid size-6 shrink-0 place-items-center rounded-full transition-transform duration-300 group-hover:scale-110", CARD_STYLE[c.kind].icon)}><c.icon className="size-3" /></span>
                   </div>
-                  <AnimatedAmount value={c.value} className={cn("mt-2 block text-[26px] leading-tight font-bold tracking-[-0.03em]", CARD_STYLE[c.kind].value)} />
-                  {c.sub && <div className="mt-1 text-[12.5px] text-muted">{c.sub}</div>}
+                  <AnimatedAmount value={c.value} className={cn("mt-1 block text-[21px] leading-tight font-bold tracking-[-0.03em]", CARD_STYLE[c.kind].value)} />
+                  {c.sub && <div className="mt-0.5 truncate text-[11.5px] text-muted">{c.sub}</div>}
                 </Link>
               </motion.div>
             ))}
           </Stagger>
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
+          <div className="grid gap-3 lg:grid-cols-6">
+            <Card className="lg:col-span-4">
               <CardHeader title="Cash flow" description="Bank credits and debits by month" />
-              <div className="px-3 pb-3"><Bars data={charts.monthly} x="month" series={[{ key: "credit", name: "Credits (money in)", color: C.paid }, { key: "debit", name: "Debits (money out)", color: C.red }]} /></div>
+              <div className="px-3 pb-3"><Bars height={210} data={charts.monthly} x="month" series={[{ key: "credit", name: "Money in", color: C.paid }, { key: "debit", name: "Money out", color: C.red }]} /></div>
             </Card>
-            <Card>
+            <Card className="lg:col-span-2">
               <CardHeader title="Payment status" description="Finalised invoices in period" />
               <div className="px-5 pb-5">
                 <Donut data={charts.distribution.map((d) => ({ name: d.name, value: d.count, sub: `${d.count} · ${formatINR(d.amount, { compact: true })}` }))} colors={distColors} centre={{ label: "Invoices", value: String(distTotal) }} />
               </div>
             </Card>
-          </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader title="Revenue vs expenses" description="Taxable value of sales and purchase invoices" />
-              <div className="px-3 pb-3"><Lines data={charts.monthly} x="month" series={[{ key: "revenue", name: "Revenue", color: C.paid }, { key: "expense", name: "Expenses", color: C.red }]} /></div>
-            </Card>
-            <Card>
+            <Card className="lg:col-span-2">
               <CardHeader title="Net cash flow" description="Credits minus debits each month" />
-              <div className="px-3 pb-3"><Lines area data={charts.monthly} x="month" series={[{ key: "net", name: "Net", color: C.blue }]} /></div>
+              <div className="px-3 pb-3"><Lines area height={190} data={charts.monthly} x="month" series={[{ key: "net", name: "Net", color: C.blue }]} /></div>
             </Card>
-            <Card>
+            <Card className="lg:col-span-4">
+              <CardHeader title="Revenue vs expenses" description="Taxable value of sales and purchase invoices" />
+              <div className="px-3 pb-3"><Lines height={190} data={charts.monthly} x="month" series={[{ key: "revenue", name: "Revenue", color: C.paid }, { key: "expense", name: "Expenses", color: C.red }]} /></div>
+            </Card>
+
+            <Card className="lg:col-span-3">
               <CardHeader title="Outstanding at month end" description="Receivables and payables still open" />
-              <div className="px-3 pb-3"><Lines data={charts.monthly} x="month" series={[{ key: "receivable", name: "Receivable (sales)", color: C.sales }, { key: "payable", name: "Payable (purchases)", color: C.purchase }]} /></div>
+              <div className="px-3 pb-3"><Lines height={190} data={charts.monthly} x="month" series={[{ key: "receivable", name: "Receivable", color: C.sales }, { key: "payable", name: "Payable", color: C.purchase }]} /></div>
             </Card>
-            <Card>
-              <CardHeader title="Ageing" description="Outstanding by days past due" action={<ButtonLink href={`/api/export${qs({ report: "receivables", format: "xlsx", ...base })}`} variant="ghost" className="h-7 text-[12px]">Export</ButtonLink>} />
+            <Card className="lg:col-span-2">
+              <CardHeader title="Ageing" description="By days past due" action={<ButtonLink href={`/api/export${qs({ report: "receivables", format: "xlsx", ...base })}`} variant="ghost" className="h-7 text-[12px]">Export</ButtonLink>} />
               <div className="px-3 pb-3">
-                <Bars data={charts.arAgeing.map((a, i) => ({ bucket: a.bucket, ar: a.amount, ap: charts.apAgeing[i].amount }))} x="bucket" series={[{ key: "ar", name: "Receivables", color: C.sales }, { key: "ap", name: "Payables", color: C.purchase }]} />
+                <Bars height={190} data={charts.arAgeing.map((a, i) => ({ bucket: a.bucket, ar: a.amount, ap: charts.apAgeing[i].amount }))} x="bucket" series={[{ key: "ar", name: "Receivables", color: C.sales }, { key: "ap", name: "Payables", color: C.purchase }]} />
               </div>
+            </Card>
+            <Card className="lg:col-span-1">
+              <CardHeader title="Bank balances" action={<ButtonLink href="/bank" variant="ghost" className="h-7 px-2 text-[12px]">Manage</ButtonLink>} />
+              {charts.bankBalances.length ? (
+                <div className="space-y-2 px-4 pb-4">
+                  {charts.bankBalances.map((b) => (
+                    <div key={b.name} className="rounded-2xl bg-line-soft px-3.5 py-2.5">
+                      <div className="truncate text-[12px] text-muted">{b.name}</div>
+                      <div className={cn("tnum mt-0.5 text-[16px] font-bold tracking-tight", Number(b.balance) < 0 && "text-overdue")}>{formatINR(b.balance, { compact: true })}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="px-5 pb-5 text-[13px] text-muted">No bank accounts yet. <Link href="/bank?tab=add" className="text-brand hover:underline">Add one</Link>.</div>
+              )}
             </Card>
           </div>
-
-          <Card>
-            <CardHeader title="Bank balances" description={`Opening balance plus imported transactions up to ${fmtDate(filters.to)}`} action={<ButtonLink href="/bank" variant="ghost" className="h-7 text-[12px]">Manage banks</ButtonLink>} />
-            {charts.bankBalances.length ? (
-              <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-4">
-                {charts.bankBalances.map((b) => (
-                  <div key={b.name} className="rounded-xl border border-line-soft bg-canvas px-4 py-3">
-                    <div className="text-[12px] text-muted">{b.name}</div>
-                    <div className={cn("tnum mt-1 text-[17px] font-semibold", Number(b.balance) < 0 && "text-overdue")}>{formatINR(b.balance)}</div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="px-5 pb-5 text-[13px] text-muted">No bank accounts yet. <Link href="/bank?tab=add" className="text-brand hover:underline">Add one</Link> to track balances.</div>
-            )}
-          </Card>
-
-          <RecentInvoices base={base} />
         </>
       )}
       {tab === "ledger" && <LedgerTab filters={filters} />}

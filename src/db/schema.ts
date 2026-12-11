@@ -83,6 +83,7 @@ export const businessProfiles = pgTable("business_profiles", {
   orgId: uuid("org_id").primaryKey().references(() => organisations.id),
   companyName: text("company_name").notNull(),
   logoDataUrl: text("logo_data_url"),
+  letterhead: jsonb("letterhead").$type<import("@/lib/letterhead").Letterhead>(),
   address: text("address").notNull().default(""),
   state: text("state").notNull().default(""),
   stateIsUT: boolean("state_is_ut").notNull().default(false),

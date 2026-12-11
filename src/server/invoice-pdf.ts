@@ -37,7 +37,27 @@ export async function invoicePdf(d: Detail, profile: typeof t.businessProfiles.$
   };
   const inv = d.invoice;
   const title = inv.state === "draft" ? "DRAFT INVOICE" : inv.state === "cancelled" ? "CANCELLED INVOICE" : inv.type === "sales" ? "TAX INVOICE" : "PURCHASE INVOICE (RECORD)";
-  if (profile.logoDataUrl?.startsWith("data:image/png")) {
+  // Letterhead template (sales invoices): a strip across the top, or a full page drawn behind everything.
+  const lh = inv.type === "sales" ? profile.letterhead : null;
+  let lhDrawn = false;
+  if (lh) {
+    try {
+      const bytes = Buffer.from(lh.dataUrl.split(",")[1], "base64");
+      const img = lh.dataUrl.startsWith("data:image/png") ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+      const W = 595, H = 842;
+      if (lh.mode === "page") {
+        page.drawImage(img, { x: 0, y: 0, width: W, height: H });
+        y = H * (1 - lh.top / 100) - 14;
+      } else {
+        let w = W, h = (img.height / img.width) * W;
+        if (h > 220) { h = 220; w = (img.width / img.height) * h; }
+        page.drawImage(img, { x: (W - w) / 2, y: H - h, width: w, height: h });
+        y = H - h - 26;
+      }
+      lhDrawn = true;
+    } catch { /* unreadable image: fall back to the plain header */ }
+  }
+  if (!lhDrawn && profile.logoDataUrl?.startsWith("data:image/png")) {
     try {
       const img = await pdf.embedPng(Buffer.from(profile.logoDataUrl.split(",")[1], "base64"));
       const s = img.scaleToFit(90, 40);
@@ -47,13 +67,13 @@ export async function invoicePdf(d: Detail, profile: typeof t.businessProfiles.$
   }
   const seller = inv.type === "sales" ? { name: profile.companyName, addr: profile.address, gstin: profile.gstin, pan: profile.pan, state: profile.state } : { name: d.party.name, addr: d.party.billingAddress, gstin: d.party.gstin, pan: null, state: d.party.state };
   const buyer = inv.type === "sales" ? d.party : { name: profile.companyName, billingAddress: profile.address, gstin: profile.gstin, state: profile.state };
-  tx(seller.name, M, y, { size: 15, f: bold });
+  if (!lhDrawn) tx(seller.name, M, y, { size: 15, f: bold });
   tx(title, 0, y, { size: 12, f: bold, color: accent, right: 555 });
   y -= 14;
-  let ly = wrap(seller.addr || "", M, y, 260);
+  let ly = lhDrawn ? y + 2 : wrap(seller.addr || "", M, y, 260);
   if (seller.gstin) { tx(`GSTIN: ${seller.gstin}`, M, ly); ly -= 12; }
   if (seller.pan) { tx(`PAN: ${seller.pan}`, M, ly); ly -= 12; }
-  if (inv.type === "sales" && (profile.email || profile.phone)) { tx([profile.email, profile.phone].filter(Boolean).join("  |  "), M, ly, { color: muted }); ly -= 12; }
+  if (!lhDrawn && inv.type === "sales" && (profile.email || profile.phone)) { tx([profile.email, profile.phone].filter(Boolean).join("  |  "), M, ly, { color: muted }); ly -= 12; }
   let ry = y;
   const meta: [string, string][] = [["Invoice No", inv.number], ["Issue date", inv.issueDate], ["Due date", inv.dueDate], ...(inv.poNumber ? [["PO No", inv.poNumber] as [string, string]] : []), ...(inv.reference ? [["Reference", inv.reference] as [string, string]] : []), ["Place of supply", inv.placeOfSupply || "-"], ["Currency", inv.currency]];
   for (const [k, v] of meta) { tx(k, 380, ry, { color: muted }); tx(v, 0, ry, { right: 555, f: bold }); ry -= 12; }
@@ -119,6 +139,6 @@ export async function invoicePdf(d: Detail, profile: typeof t.businessProfiles.$
   }
   if (inv.notes) { tx("Notes", M, y, { f: bold, size: 8 }); y = wrap(inv.notes, M, y - 11, 500) - 4; }
   if (inv.terms) { tx("Terms & conditions", M, y, { f: bold, size: 8 }); y = wrap(inv.terms, M, y - 11, 500) - 4; }
-  tx("Amounts in " + inv.currency + ". Computer-generated document.", M, 30, { size: 7, color: muted });
+  tx("Amounts in " + inv.currency + ". Computer-generated document.", M, lhDrawn && lh?.mode === "page" ? 842 * (lh.bottom / 100) + 10 : 30, { size: 7, color: muted });
   return Buffer.from(await pdf.save());
 }
