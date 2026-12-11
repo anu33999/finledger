@@ -37,30 +37,68 @@ export interface StatementParse {
   checks: { label: string; ok: boolean; detail: string }[];
 }
 
-const ROLE_PATTERNS: [ColumnRole, RegExp][] = [
-  ["valueDate", /^value\s*(dt|date)$/i],
-  ["date", /^(txn|tran|transaction|posting|post)?\s*(dt|date)$/i],
-  ["description", /^(narration|description|particulars|details|transaction\s*(details|remarks|description)|remarks)$/i],
-  ["reference", /^(chq|cheque|ref|reference|utr)[\s./]*(no|number|#)?[\s./]*(\/?\s*(ref|chq)\.?\s*(no)?\.?)?$/i],
-  ["debit", /^(withdrawal|withdrawals|debit|dr|debit\s*amount|withdrawal\s*amt\.?|withdrawal\s*amount)(\s*\(inr\))?$/i],
-  ["credit", /^(deposit|deposits|credit|cr|credit\s*amount|deposit\s*amt\.?|deposit\s*amount)(\s*\(inr\))?$/i],
-  ["amount", /^(amount|transaction\s*amount|amt)(\s*\(inr\))?$/i],
-  ["drcr", /^(dr\s*\/\s*cr|cr\s*\/\s*dr|type|txn\s*type|debit\s*\/\s*credit)$/i],
-  ["balance", /^(balance|closing\s*balance|running\s*balance|available\s*balance)(\s*\(inr\))?$/i],
-];
+/**
+ * Column headers as Indian banks print them, e.g.
+ *  HDFC   Date | Narration | Chq./Ref.No. | Value Dt | Withdrawal Amt. | Deposit Amt. | Closing Balance
+ *  ICICI  S No. | Value Date | Transaction Date | Cheque Number | Transaction Remarks | Withdrawal Amount (INR ) | Deposit Amount (INR ) | Balance (INR )
+ *  SBI    Txn Date | Value Date | Description | Ref No./Cheque No. | Debit | Credit | Balance
+ *  Axis   Tran Date | CHQNO | PARTICULARS | DR | CR | BAL | SOL
+ *  Kotak  Sl. No. | Transaction Date | Value Date | Description | Chq / Ref No. | Amount | Dr / Cr | Balance
+ *  BoB    TRAN DATE | VALUE DATE | NARRATION | CHQ.NO. | WITHDRAWAL(DR) | DEPOSIT(CR) | BALANCE(INR)
+ *  IndusInd  Date | Particulars | Chq No | Withdrawl | Deposit | Balance
+ * Headers are normalised to plain words and matched by keyword, so spelling and punctuation differences don't matter.
+ */
+export function roleOf(header: string): ColumnRole {
+  const raw = header.toLowerCase().replace(/\s+/g, " ").trim();
+  if (!raw) return "ignore";
+  const n = ` ${raw.replace(/\(.*?\)/g, (m) => (/(dr|cr)/.test(m) ? m.replace(/[()]/g, " ") : " ")).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim()} `;
+  const has = (re: RegExp) => re.test(n);
+  if (has(/^ (s|sl|sr|serial)? ?(no|num|number)? $/) || has(/^ (s no|sl no|sr no|serial no|#) $/) || raw === "#") return "ignore";
+  if (has(/ (sol|branch|branch code|tran id|transaction id|init br) /) && !has(/ (date|amount|balance) /)) return "ignore";
+  const dr = has(/ (withdrawal|withdrawals|withdrawl|withdrawls|debit|debits|dr|paid out|payments) /);
+  const cr = has(/ (deposit|deposits|credit|credits|cr|paid in|receipts) /);
+  if (has(/ (balance|bal) /)) return "balance";
+  if (has(/ value (date|dt) /)) return "valueDate";
+  if (has(/ (date|dt) /) && !has(/ (cheque|chq) /)) return "date";
+  if (has(/ (narration|description|particulars|details|remarks|transaction remarks) /)) return "description";
+  if (dr && cr) return has(/ (amount|amt) /) ? "amount" : "drcr";
+  if (dr) return "debit";
+  if (cr) return "credit";
+  if (has(/ (chq|cheque|ref|reference|utr|instrument) /)) return "reference";
+  if (has(/ (type|txn type|tran type|transaction type) /)) return "drcr";
+  if (has(/ (amount|amt|transaction amount) /)) return "amount";
+  return "ignore";
+}
 
 /** Guess the header row and column roles. Returns null when the format is not recognised confidently. */
 export function guessMapping(rows: string[][]): ColumnMapping | null {
-  for (let i = 0; i < Math.min(rows.length, 40); i++) {
-    const roles = rows[i].map((c) => ROLE_PATTERNS.find(([, re]) => re.test(c.trim().replace(/\s+/g, " ")))?.[0] ?? "ignore") as ColumnRole[];
-    const has = (r: ColumnRole) => roles.includes(r);
-    // Only first match of a role counts
+  for (let i = 0; i < Math.min(rows.length, 60); i++) {
+    const roles = rows[i].map((c) => roleOf(String(c ?? ""))) as ColumnRole[];
+    // Only the first column of each role counts (some banks print two date or amount columns).
     const seen = new Set<ColumnRole>();
-    const uniq = roles.map((r) => (r !== "ignore" && seen.has(r) ? "ignore" : (seen.add(r), r)));
-    if (has("date") && has("description") && ((has("debit") && has("credit")) || has("amount"))) {
-      if (has("amount") && !has("drcr") && !(has("debit") && has("credit"))) continue; // signed amount without type: ambiguous → manual
-      return { headerRow: i, columns: uniq };
+    let cols = roles.map((r) => (r !== "ignore" && seen.has(r) ? "ignore" : (seen.add(r), r))) as ColumnRole[];
+    const has = (r: ColumnRole) => cols.includes(r);
+    if (!has("date") && has("valueDate")) cols = cols.map((r) => (r === "valueDate" ? "date" : r));
+    if (!has("description")) {
+      // Some exports have no narration header; use the widest text column instead.
+      continue;
     }
+    const sample = rows.slice(i + 1, i + 12);
+    // A "Dr/Cr" header holding numbers is really the amount column.
+    if (has("drcr") && !has("amount") && !(has("debit") && has("credit"))) {
+      const k = cols.indexOf("drcr");
+      if (sample.some((r) => parseAmount((r[k] ?? "").replace(/\s*(cr|dr)\.?$/i, "")))) cols[k] = "amount";
+    }
+    const dateOk = cols.includes("date");
+    const money = (cols.includes("debit") && cols.includes("credit")) || cols.includes("amount") || cols.includes("debit") || cols.includes("credit");
+    if (!dateOk || !money) continue;
+    if (cols.includes("amount") && !cols.includes("drcr") && !(cols.includes("debit") || cols.includes("credit"))) {
+      // A single amount column needs Cr/Dr on the amounts, a sign, or a running balance to tell direction.
+      const k = cols.indexOf("amount");
+      const signed = sample.some((r) => /(cr|dr)\.?\s*$/i.test(r[k] ?? "") || /^-/.test((r[k] ?? "").trim()));
+      if (!signed && !cols.includes("balance")) continue;
+    }
+    return { headerRow: i, columns: cols };
   }
   return null;
 }
@@ -92,24 +130,33 @@ export function applyMapping(rows: string[][], mapping: ColumnMapping): Statemen
     let amount: Decimal | null = null;
     const dr = parseAmount(cell("debit"));
     const cr = parseAmount(cell("credit"));
-    if (idx("debit") >= 0 || idx("credit") >= 0) {
+    const amtCell = cell("amount");
+    if ((idx("debit") >= 0 || idx("credit") >= 0) && !(idx("amount") >= 0 && !cell("debit") && !cell("credit") && amtCell)) {
       if (dr && !dr.isZero() && (!cr || cr.isZero())) { direction = "debit"; amount = dr.abs(); }
       else if (cr && !cr.isZero() && (!dr || dr.isZero())) { direction = "credit"; amount = cr.abs(); }
     } else {
-      const a = parseAmount(cell("amount"));
-      const t = cell("drcr").toLowerCase();
+      const a = parseAmount(amtCell.replace(/\s*\(?(cr|dr)\)?\.?$/i, ""));
+      const t = cell("drcr").toLowerCase().trim();
       if (a && !a.isZero()) {
         amount = a.abs();
         direction = /^(cr|c|credit|deposit)/.test(t) ? "credit" : /^(dr|d|debit|withdraw)/.test(t) ? "debit" : a.isNegative() ? "debit" : null;
-        if (!direction && /cr\.?$/i.test(cell("amount"))) direction = "credit";
-        if (!direction && /dr\.?$/i.test(cell("amount"))) direction = "debit";
+        if (!direction && /cr\)?\.?$/i.test(amtCell)) direction = "credit";
+        if (!direction && /dr\)?\.?$/i.test(amtCell)) direction = "debit";
+        // Last resort: the running balance tells which way the money moved.
+        if (!direction) {
+          const bal = parseAmount(cell("balance"));
+          const prev = txns.length ? txns[txns.length - 1].runningBalance : opening;
+          if (bal && prev) { const d = bal.minus(prev); if (d.abs().eq(amount)) direction = d.isPositive() ? "credit" : "debit"; }
+        }
       }
     }
     if (!direction || !amount) {
       errors.push({ row: i + 1, raw, error: "Could not determine a single debit or credit amount" });
       continue;
     }
-    const bal = parseAmount(cell("balance"));
+    const balRaw = cell("balance");
+    const balAbs = parseAmount(balRaw.replace(/\s*\(?(cr|dr)\)?\.?$/i, ""));
+    const bal = balAbs ? (/dr\)?\.?$/i.test(balRaw) ? balAbs.abs().neg() : balAbs) : null;
     txns.push(buildTxn(i + 1, date, parseDate(cell("valueDate")), desc, cell("reference"), direction, amount, bal ? bal : null));
   }
   return finish(txns, errors, opening, closing);
@@ -126,10 +173,23 @@ export function parsePdfStatement(lines: string[]): StatementParse {
   const errors: ParseError[] = [];
   let opening: string | null = null;
   let closing: string | null = null;
-  const dateAtStart = /^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[ -][A-Za-z]{3}[ -]\d{2,4})\b/;
-  const amountTok = /(?<![\w/])-?\d{1,3}(?:,\d{2,3})*\.\d{2}(?:\s*(?:Cr|Dr|CR|DR)\.?)?(?![\w/])|(?<![\w/])-?\d+\.\d{2}(?:\s*(?:Cr|Dr|CR|DR)\.?)?(?![\w/])/g;
+  const amountSrc = String.raw`(?<![\w/.\-])-?\d{1,3}(?:,\d{2,3})*\.\d{2}(?:\s*\(?(?:Cr|Dr|CR|DR)\)?\.?)?(?![\w/])|(?<![\w/.\-])-?\d+\.\d{2}(?:\s*\(?(?:Cr|Dr|CR|DR)\)?\.?)?(?![\w/])`;
+  const amountTok = new RegExp(amountSrc, "g");
+  // A transaction line starts with its date, optionally after a row number (Kotak, ICICI and SBI print "1  01 Nov 2025 …").
+  const DATE = String.raw`(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[ \-/][A-Za-z]{3,9}[ \-/,]+\d{2,4}|[A-Za-z]{3} \d{1,2},? \d{4})`;
+  const dateAtStart = new RegExp(String.raw`^\s*(?:\d{1,5}\s+)?${DATE}(?![\d/])`);
+  const dateNext = new RegExp(String.raw`^\s*${DATE}(?![\d/])`);
+  const dateAnywhere = new RegExp(String.raw`(?:^|\s)${DATE}(?=\s|$)`);
+  // Page headers, footers and the column header repeat on every page; they must not end up in descriptions.
+  const noise = /(page\s*\d+(\s*of\s*\d+)?|statement\s+(generated|of account|summary|period)|account\s+(statement|no|number|type|status)|generated on|computer generated|customer id|crn\b|ifsc|micr|branch\b|nominee|^\s*#?\s*(s\.?\s*no\.?|sl\.?\s*no\.?)?\s*(txn|tran|transaction|posting)?\s*date\b|transactions\s*$|^\s*(withdrawal|deposit|balance|narration|particulars|description)\b|continued|\*{3,}|^-+$)/i;
+  const firstTxn = lines.findIndex((l) => dateAtStart.test(l) && [...l.matchAll(new RegExp(amountSrc, "g"))].length > 0);
+  const preamble = new Set(lines.slice(0, Math.max(0, firstTxn)).map((l) => l.trim()).filter(Boolean));
+  const isNoise = (l: string) => !l.trim() || preamble.has(l.trim()) || noise.test(l);
   let prevBalance: Decimal | null = null;
-  let current: { row: number; date: string; valueDate: string | null; desc: string; amounts: string[] } | null = null;
+  let current: { row: number; date: string; valueDate: string | null; desc: string; amounts: string[]; extra: number; hint: "credit" | "debit" | null } | null = null;
+  // The table is over once the bank's summary or code legend starts.
+  const tableEnd = /(end of statement|account summary|abbreviations?|legends?\b|glossary|statement summary|summary of|total\s+(debits?|credits?|withdrawals?|deposits?)|important (information|notice)|disclaimer)/i;
+  let ended = false;
 
   const flush = () => {
     if (!current) return;
@@ -137,7 +197,7 @@ export function parsePdfStatement(lines: string[]): StatementParse {
     current = null;
     const nums = c.amounts;
     if (!nums.length) { errors.push({ row: c.row, raw: c.desc, error: "No amount found" }); return; }
-    const parseTok = (s: string) => ({ v: parseAmount(s.replace(/\s*(cr|dr)\.?$/i, ""))!, cr: /cr\.?$/i.test(s), dr: /dr\.?$/i.test(s) });
+    const parseTok = (s: string) => ({ v: parseAmount(s.replace(/\s*\(?(cr|dr)\)?\.?$/i, ""))!, cr: /cr\)?\.?$/i.test(s), dr: /dr\)?\.?$/i.test(s) });
     const toks = nums.map(parseTok);
     let balance: Decimal | null = null;
     let amount: Decimal;
@@ -153,6 +213,7 @@ export function parsePdfStatement(lines: string[]): StatementParse {
       }
       if (!direction && a.cr) direction = "credit";
       if (!direction && a.dr) direction = "debit";
+      if (!direction) direction = c.hint;
     } else {
       amount = toks[0].v.abs();
       direction = toks[0].cr ? "credit" : toks[0].dr ? "debit" : null;
@@ -169,35 +230,54 @@ export function parsePdfStatement(lines: string[]): StatementParse {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/opening\s*balance/i.test(line)) {
+    // Opening balance wordings: "Opening Balance", SBI "Balance as on 31 Oct 2025", "Brought Forward", "Balance B/F".
+    if (/opening\s*balance/i.test(line) || (!txns.length && !current && /(balance\s+as\s+on|brought\s+forward|balance\s+b\s*\/\s*f|\bb\s*\/\s*f\b)/i.test(line))) {
       const n = [...line.matchAll(amountTok)].map((m) => m[0]);
-      if (n.length) { const v = parseAmount(n[n.length - 1].replace(/\s*(cr|dr)\.?$/i, "")); if (v) { opening = toMoney(/dr\.?$/i.test(n[n.length - 1]) ? v.neg() : v); prevBalance = D(opening); } }
+      if (n.length) { const v = parseAmount(n[n.length - 1].replace(/\s*\(?(cr|dr)\)?\.?$/i, "")); if (v) { opening = toMoney(/dr\)?\.?$/i.test(n[n.length - 1]) ? v.neg() : v); prevBalance = D(opening); } }
       if (!dateAtStart.test(line)) continue;
     }
     if (/closing\s*balance/i.test(line)) {
       const n = [...line.matchAll(amountTok)].map((m) => m[0]);
-      if (n.length) { const v = parseAmount(n[n.length - 1].replace(/\s*(cr|dr)\.?$/i, "")); if (v) closing = toMoney(/dr\.?$/i.test(n[n.length - 1]) ? v.neg() : v); }
+      if (n.length) { const v = parseAmount(n[n.length - 1].replace(/\s*\(?(cr|dr)\)?\.?$/i, "")); if (v) closing = toMoney(/dr\)?\.?$/i.test(n[n.length - 1]) ? v.neg() : v); }
       continue;
     }
-    const m = line.match(dateAtStart);
+    if (tableEnd.test(line)) { flush(); ended = true; continue; }
+    if (ended) {
+      // A later page can restart the table (some banks put the legend mid-file).
+      if (!(dateAtStart.test(line) && amountTok.test(line))) { amountTok.lastIndex = 0; continue; }
+      amountTok.lastIndex = 0;
+      ended = false;
+    }
+    const m = i >= firstTxn ? line.match(dateAtStart) : null;
+    const restAfterDate = m ? line.slice(m[0].length) : "";
+    // A date with nothing after it is the tail of a wrapped narration (e.g. "25-04-2026)"), not a new row.
+    if (m && current && !/[A-Za-z]{3,}|\d\.\d{2}/.test(restAfterDate)) { current.desc += " " + line.trim(); continue; }
     if (m) {
       flush();
       const date = parseDate(m[1]);
       if (!date) continue;
       let rest = line.slice(m[0].length);
-      const vd = rest.match(dateAtStart);
+      const vd = rest.match(dateNext);
       let valueDate: string | null = null;
       if (vd) { valueDate = parseDate(vd[1]); rest = rest.slice(vd[0].length); }
+      // HDFC prints the value date after the narration and reference.
+      const later = rest.match(dateAnywhere);
+      if (later && parseDate(later[1])) { if (!valueDate) valueDate = parseDate(later[1]); rest = rest.replace(later[0], " "); }
       const amounts = [...rest.matchAll(amountTok)].map((x) => x[0]);
       let desc = rest;
       for (const a of amounts) desc = desc.replace(a, " ");
-      current = { row: i + 1, date, valueDate, desc: desc.replace(/\s+/g, " ").trim(), amounts };
+      // With separate Debit and Credit columns, banks print "-" in the empty one: "- 5,000.00 15,000.00" is a credit.
+      const tail = rest.replace(new RegExp(amountSrc, "g"), " § ").trim().match(/(?:^|\s)([-§])\s+([-§])\s+§$/);
+      const hint = tail ? (tail[1] === "-" && tail[2] === "§" ? "credit" : tail[1] === "§" && tail[2] === "-" ? "debit" : null) : null;
+      current = { row: i + 1, date, valueDate, desc: desc.replace(/(^|\s)-(?=\s|$)/g, " ").replace(/\s+/g, " ").trim(), amounts, extra: 0, hint };
     } else if (current) {
+      if (isNoise(line)) continue;
+      // Narrations wrap onto 1–3 lines; anything longer is page text, not part of the transaction.
+      if (++current.extra > 3) continue;
       const amounts = [...line.matchAll(amountTok)].map((x) => x[0]);
       if (amounts.length && !current.amounts.length) current.amounts = amounts;
       let desc = line;
       for (const a of amounts) desc = desc.replace(a, " ");
-      if (/page\s*\d+|statement of account|^\s*date\s+/i.test(line)) continue;
       current.desc += " " + desc.replace(/\s+/g, " ").trim();
     }
   }

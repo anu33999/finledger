@@ -148,8 +148,13 @@ export async function stageStatement(ctx: Ctx, bankAccountId: string, file: { na
   const name = file.name.replace(/[^\w.\- ()]/g, "_").slice(0, 200);
   const { ext } = sniffFile(name, file.data, ALLOWED_STATEMENT_TYPES);
   const hash = sha256(file.data);
-  const [already] = await ctx.db.select({ id: t.bankStatements.id }).from(t.bankStatements).where(and(eq(t.bankStatements.bankAccountId, bankAccountId), eq(t.bankStatements.sha256, hash), eq(t.bankStatements.status, "imported")));
-  if (already) {
+  const [already] = await ctx.db
+    .select({ id: t.bankStatements.id, failed: t.bankStatements.failedCount, review: t.bankStatements.reviewCount })
+    .from(t.bankStatements)
+    .where(and(eq(t.bankStatements.bankAccountId, bankAccountId), eq(t.bankStatements.sha256, hash), eq(t.bankStatements.status, "imported")));
+  // A file whose earlier import left rows unread may be uploaded again (e.g. after the reader improved);
+  // transaction fingerprints still stop anything already imported from being added twice.
+  if (already && already.failed === 0) {
     await ctx.db.insert(t.uploadHistory).values({ orgId: ctx.orgId, kind: "statement", fileName: name, sha256: hash, outcome: "duplicate", message: "Statement already imported; no transactions changed", relatedStatementId: already.id, uploadedBy: ctx.userId });
     await notify(ctx.db, ctx.orgId, { kind: "duplicate_upload", severity: "warning", title: `Statement already imported: ${name}`, body: "No transactions were added or changed.", link: "/bank?tab=transactions" });
     return { status: "duplicate", statementId: already.id, message: "This statement was already imported for this account. Existing transactions were left unchanged." };
