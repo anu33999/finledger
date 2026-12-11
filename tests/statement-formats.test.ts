@@ -125,3 +125,17 @@ describe("column headers of more banks are recognised", () => {
     expect((c.includes("debit") && c.includes("credit")) || c.includes("amount")).toBe(true);
   });
 });
+
+describe("statement's own totals", () => {
+  it("trusts the rows when the bank's Turnover totals agree but a different closing figure is printed", () => {
+    const p = parsePdfStatement([
+      "Opening Balance   1,000.00",
+      "01/11/2025   UPI ACME   500.00   1,500.00",
+      "02/11/2025   NEFT XYZ   200.00   1,300.00",
+      "Turnover   200.00   500.00",
+      "Closing Balance   900.00",
+    ]);
+    expect(p.closingBalance).toBe("1300.00");
+    expect(p.checks.every((c) => c.ok)).toBe(true);
+  });
+});

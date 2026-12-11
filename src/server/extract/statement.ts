@@ -324,11 +324,28 @@ export function parsePdfStatement(lines: string[], cells?: { str: string; x: num
   flush();
   const fixed = opts.ocr ? repairFromBalances(txns, opening, closing) : 0;
   const result = finish(txns, errors, opening, closing);
-  // Totals off while every row chains: rows were missed after the last one read. Show what was left behind.
   const total = result.checks.find((c) => c.label.startsWith("Opening + credits"));
+  // The bank's own totals ("Turnover", "Total", "Grand total"): two amounts, debits and credits in either order.
+  const credits = sum(txns.filter((t) => t.direction === "credit").map((t) => t.amount));
+  const debits = sum(txns.filter((t) => t.direction === "debit").map((t) => t.amount));
+  const totalsLine = (l: string) => /\b(turnover|grand\s+total|totals?)\b/i.test(l) && [...l.matchAll(new RegExp(amountSrc, "g"))].length >= 2;
+  const printed = lines.filter(totalsLine).map((l) => [...l.matchAll(new RegExp(amountSrc, "g"))].map((m) => parseAmount(m[0])?.abs()).filter((v): v is Decimal => !!v));
+  const totalsMatch = printed.some((v) => v.some((a) => a.eq(credits)) && v.some((a) => a.eq(debits)));
+  if (totalsMatch) {
+    result.checks.push({ label: "Matches the statement's own totals", ok: true, detail: `Debits ₹${toMoney(D(debits))} and credits ₹${toMoney(D(credits))}, same as printed by the bank` });
+    const last = txns[txns.length - 1];
+    const expected = result.openingBalance ? D(result.openingBalance).plus(credits).minus(debits) : null;
+    // Every row chains and the bank's totals agree: the printed "closing balance" is some other figure.
+    if (total && !total.ok && expected && last?.runningBalance && expected.eq(last.runningBalance)) {
+      total.ok = true;
+      total.detail = `₹${toMoney(expected)}. The statement also prints ₹${closing} as a closing balance, which doesn't follow from its own transactions and totals (often the balance on a later date, or including holds).`;
+      result.closingBalance = toMoney(expected);
+    }
+  }
+  // Totals off while every row chains: rows were missed after the last one read. Show what was left behind.
   if (total && !total.ok && closing && txns.length) {
     const last = txns[txns.length - 1];
-    const left = lines.slice(lastTxnLine + 1).filter((l) => new RegExp(amountSrc).test(l) && !/(opening|closing)\s*balance/i.test(l)).map((l) => l.replace(/\s+/g, " ").trim());
+    const left = lines.slice(lastTxnLine + 1).filter((l) => new RegExp(amountSrc).test(l) && !/(opening|closing)\s*balance/i.test(l) && !totalsLine(l)).map((l) => l.replace(/\s+/g, " ").trim());
     total.detail += `. The last row read (${last.txnDate}) ends at ₹${last.runningBalance ?? "?"}, so rows after it were probably missed.`;
     if (left.length) result.checks.push({ label: `${left.length} line(s) with amounts after the last row were not read`, ok: false, detail: left.slice(0, 4).map((l) => l.slice(0, 90)).join("  ·  ") });
   }
