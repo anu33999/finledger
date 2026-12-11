@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import * as t from "@/db/schema";
 import { D, toMoney } from "@/lib/money";
@@ -233,3 +233,79 @@ export async function uploadHistoryList(ctx: Ctx, kind: "invoice" | "statement")
 }
 
 export { todayISO };
+
+export interface BillForTxnInput {
+  uploadId?: string | null; // a bill file uploaded through receiveInvoiceUploads, attached to the new bill
+  vendorName: string;
+  vendorGstin?: string | null;
+  number: string;
+  issueDate: string;
+  amount: string; // the bill total including GST
+  taxRateId: string;
+  description?: string | null;
+}
+
+/**
+ * A payment went out with no bill in the books: record the vendor's bill and match the payment to it, in one step.
+ * The amount is treated as GST-inclusive, so the bill total equals what was paid.
+ */
+export async function addBillForTransaction(ctx: Ctx, txnId: string, input: BillForTxnInput) {
+  requirePerm(ctx, "invoice.finalise");
+  requirePerm(ctx, "reconcile");
+  const name = input.vendorName.trim();
+  const number = input.number.trim();
+  if (!name) throw badRequest("Enter the vendor's name");
+  if (!number) throw badRequest("Enter the bill number");
+  const amount = D(input.amount || 0);
+  if (amount.lte(0)) throw badRequest("Enter the bill amount");
+  const { reconcileWithInvoices } = await import("./recon");
+
+  return ctx.db.transaction(async (tx) => {
+    const [txn] = await tx.select().from(t.bankTransactions).where(and(eq(t.bankTransactions.id, txnId), eq(t.bankTransactions.orgId, ctx.orgId)));
+    if (!txn) throw notFound("Transaction not found");
+    if (txn.direction !== "debit") throw badRequest("Bills can only be added to payments made");
+    if (txn.reconStatus === "excluded") throw badRequest("This payment is marked not business. Undo that first.");
+
+    await advisoryLock(tx, `invoice-identity:${ctx.orgId}:purchase:${normaliseInvoiceNumber(number)}`);
+    const gstin = input.vendorGstin?.trim().toUpperCase() || null;
+    const party = await findParty(tx, ctx.orgId, name, gstin);
+    const dup = await identityCheck(tx, ctx.orgId, "purchase", number, party?.id ?? null, input.issueDate, null, "INR");
+    if (dup) throw conflict(`Bill ${dup.number} from this vendor is already recorded. Match the payment to it from "Match bills" instead.`);
+
+    let upload: typeof t.uploadHistory.$inferSelect | undefined;
+    if (input.uploadId) {
+      [upload] = await tx.select().from(t.uploadHistory).where(and(eq(t.uploadHistory.id, input.uploadId), eq(t.uploadHistory.orgId, ctx.orgId))).for("update");
+      if (!upload || upload.outcome !== "pending_review" || !upload.storageKey) throw badRequest("The uploaded bill file was not found. Upload it again.");
+    }
+
+    const invoiceId = await saveInvoice(
+      ctx,
+      {
+        type: "purchase",
+        number,
+        partyId: party?.id ?? null,
+        newParty: party ? null : { kind: "vendor", name, gstin, state: stateFromGstin(gstin) || "", billingAddress: "", email: null },
+        issueDate: input.issueDate,
+        dueDate: input.issueDate,
+        pricingMode: "inclusive",
+        lines: [{ name: input.description?.trim() || `Bill from ${name}`, quantity: "1", unitPrice: amount.toFixed(2), taxRateId: input.taxRateId }],
+      },
+      { finalise: true, source: upload ? "uploaded" : "created" },
+      tx,
+    );
+    const [inv] = await tx.select({ grandTotal: t.invoices.grandTotal, partyId: t.invoices.partyId }).from(t.invoices).where(eq(t.invoices.id, invoiceId));
+
+    if (upload) {
+      await tx.insert(t.invoiceDocuments).values({ orgId: ctx.orgId, invoiceId, fileName: upload.fileName, mimeType: upload.mimeType ?? "application/octet-stream", sizeBytes: upload.sizeBytes ?? 0, sha256: upload.sha256, storageKey: upload.storageKey!, uploadedBy: ctx.userId });
+      await tx.update(t.uploadHistory).set({ outcome: "success", message: "Saved as a bill for a bank payment", relatedInvoiceId: invoiceId }).where(eq(t.uploadHistory.id, upload.id));
+    }
+
+    // Match only what is still open on the bank line; a bill larger than the payment stays partly unpaid.
+    const [{ done }] = await tx.select({ done: sql<string>`coalesce(sum(${t.reconciliationRecords.amount}),0)` }).from(t.reconciliationRecords).where(and(eq(t.reconciliationRecords.bankTransactionId, txnId), eq(t.reconciliationRecords.status, "active")));
+    const open = D(txn.amount).minus(done);
+    const allocate = D(inv.grandTotal).lt(open) ? D(inv.grandTotal) : open;
+    await reconcileWithInvoices(ctx, txnId, { allocations: [{ invoiceId, amount: toMoney(allocate) }], partyId: inv.partyId, advanceAmount: "0", method: "manual" }, tx);
+    await audit(tx, ctx, "bank.bill_added", "bank_transaction", txnId, { after: { invoiceId, number, amount: toMoney(amount), uploadId: upload?.id ?? null } });
+    return { invoiceId, matched: toMoney(allocate) };
+  });
+}

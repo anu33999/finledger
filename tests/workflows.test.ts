@@ -4,7 +4,7 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 import * as t from "@/db/schema";
 import { setup, line } from "./helpers";
 import { saveInvoice, getInvoice, recordPayment, createCreditNote, cancelInvoice, listInvoices } from "@/server/invoices";
-import { receiveInvoiceUploads, confirmInvoiceUpload } from "@/server/uploads";
+import { receiveInvoiceUploads, confirmInvoiceUpload, addBillForTransaction } from "@/server/uploads";
 import { createBankAccount, stageStatement, importStatement, listBankAccounts, remapStatement } from "@/server/bank";
 import { reconcileWithInvoices, unreconcile, suggestMatches, postBankLine } from "@/server/recon";
 import { accountsSummary, gstTotals } from "@/server/reports";
@@ -392,5 +392,26 @@ describe("security, persistence and exports", () => {
     await createCreditNote(ctx, s, { amount: "1100", reason: "Partial return" });
     const gst2 = await gstTotals(ctx.db, ctx.orgId, FY);
     expect(gst2.outputTax).toBe("900.00");
+  });
+});
+
+describe("bills for payments made", () => {
+  it("adds a vendor bill for a payment, matches it, and refuses a second copy", async () => {
+    const { ctx, rate } = await setup();
+    const bank = await createBankAccount(ctx, { bankName: "ICICI Bank", holderName: "Kreatif", nickname: "Ops", accountNumber: "123456789012", ifsc: "ICIC0000123", accountType: "current", openingBalance: "10000", openingBalanceDate: "2026-11-30" });
+    const st = await stageStatement(ctx, bank.id, { name: "bill.csv", data: csv([STMT_HEAD, ["10/12/26", "UPI/ACME OFFICE SUPPLIES", "UPI777", "10/12/26", "1100.00", "", "8900.00"]]) });
+    await importStatement(ctx, (st as { statementId: string }).statementId);
+    const [txn] = await ctx.db.select().from(t.bankTransactions).where(eq(t.bankTransactions.orgId, ctx.orgId));
+    const bill = { vendorName: "Acme Office Supplies", number: "AOS/123", issueDate: "2026-12-09", amount: "1100.00", taxRateId: rate("10"), description: "Printer paper" };
+    const res = await addBillForTransaction(ctx, txn.id, bill);
+    expect(res.matched).toBe("1100.00");
+    const d = await getInvoice(ctx, res.invoiceId);
+    expect(d.invoice.type).toBe("purchase");
+    expect(d.invoice.grandTotal).toBe("1100.00");
+    expect(d.invoice.taxTotal).toBe("100.00");
+    expect(d.status.payment).toBe("paid");
+    const [after] = await ctx.db.select().from(t.bankTransactions).where(eq(t.bankTransactions.id, txn.id));
+    expect(after.reconStatus).toBe("reconciled");
+    await expect(addBillForTransaction(ctx, txn.id, bill)).rejects.toThrow(/already recorded/);
   });
 });

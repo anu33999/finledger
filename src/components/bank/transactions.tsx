@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Ban, CheckCircle2, Landmark, Search, Sparkles, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Ban, CheckCircle2, FileText, Landmark, Search, Sparkles, Undo2, Upload } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { D, formatINR, parseAmount } from "@/lib/money";
 import { apiFetch, qs } from "@/lib/client";
@@ -124,7 +124,7 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
   const [d, setD] = React.useState<Detail | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
-  const [tab, setTab] = React.useState<"suggested" | "manual" | "other">("suggested");
+  const [tab, setTab] = React.useState<"suggested" | "manual" | "bill" | "other">("suggested");
   const load = React.useCallback(() => {
     if (!id) return;
     setD(null);
@@ -136,7 +136,7 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
     setBusy(label);
     try {
       await apiFetch(`/api/bank/transactions/${id}`, { method: "POST", json: body });
-      toast({ tone: "success", title: "Reconciled", body: body.mode === "post" ? "Ledger entries were posted and the bank line is matched." : "Invoice status, receivables, ledger and bank balance were updated together." });
+      toast({ tone: "success", title: body.mode === "bill" ? "Bill saved and matched" : "Reconciled", body: body.mode === "bill" ? "The bill is in Invoices → Purchase, marked paid by this payment." : body.mode === "post" ? "Ledger entries were posted and the bank line is matched." : "Invoice status, receivables, ledger and bank balance were updated together." });
       onChanged();
       load();
     } catch (e) { toast({ tone: "error", title: "Could not reconcile", body: (e as Error).message }); } finally { setBusy(null); }
@@ -172,7 +172,7 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
           {canReconcile && remaining.gt(0) && t.reconStatus !== "excluded" && (
             <div>
               <div className="mb-3 flex gap-1 rounded-xl bg-canvas p-1 text-[12.5px]">
-                {([["suggested", `Suggested (${d.candidates.length})`], ["manual", credit ? "Match invoices" : "Match bills"], ["other", "Other"]] as const).map(([k, l]) => (
+                {([["suggested", `Suggested (${d.candidates.length})`], ["manual", credit ? "Match invoices" : "Match bills"], ...(credit ? [] : [["bill", "Add bill"] as const]), ["other", "Other"]] as const).map(([k, l]) => (
                   <button key={k} onClick={() => setTab(k)} className={cn("flex-1 rounded-lg px-2 py-1.5", tab === k ? "bg-surface font-medium shadow-sm" : "text-muted")}>{l}</button>
                 ))}
               </div>
@@ -205,6 +205,7 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
                     )
                   )}
                   {tab === "manual" && <ManualMatch txn={t} remaining={d.remaining} busy={busy === "manual"} onSubmit={(input) => run("manual", { mode: "invoices", input })} />}
+                  {tab === "bill" && !credit && <AddBill txn={t} remaining={d.remaining} busy={busy === "bill"} onSubmit={(bill) => run("bill", { mode: "bill", bill })} />}
                   {tab === "other" && <OtherPosting txn={t} banks={banks} busy={busy} onSubmit={(label, body) => run(label, { mode: "post", ...body })} />}
                 </motion.div>
               </AnimatePresence>
@@ -327,6 +328,84 @@ function ManualMatch({ txn, remaining, busy, onSubmit }: { txn: Txn; remaining: 
       <Button variant="primary" className="w-full" disabled={invalid} loading={busy} onClick={() => onSubmit({ allocations: selected.map(([invoiceId, amount]) => ({ invoiceId, amount: amount.toFixed(2) })), partyId, advanceAmount: partyId && left.gt(0) ? left.toFixed(2) : "0", method: "manual" })}>
         Reconcile {formatINR(partyId && left.gt(0) ? remaining : total)}
       </Button>
+    </div>
+  );
+}
+
+type Bill = { uploadId: string | null; vendorName: string; vendorGstin: string; number: string; issueDate: string; amount: string; taxRateId: string; description: string };
+
+/** Record the vendor's bill for a payment made: upload the bill to fill the form, or type it in. */
+function AddBill({ txn, remaining, busy, onSubmit }: { txn: Txn; remaining: string; busy: boolean; onSubmit: (bill: Bill) => void }) {
+  const toast = useToast();
+  const [rates, setRates] = React.useState<{ id: string; name: string; percentage: string }[]>([]);
+  const [b, setB] = React.useState<Bill>({ uploadId: null, vendorName: "", vendorGstin: "", number: "", issueDate: txn.txnDate, amount: D(remaining).toFixed(2), taxRateId: "", description: "" });
+  const [file, setFile] = React.useState<string | null>(null);
+  const [reading, setReading] = React.useState(false);
+  const input = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    apiFetch<{ id: string; name: string; percentage: string }[]>(`/api/tax-rates?active=1&on=${txn.txnDate}`).then((r) => {
+      setRates(r);
+      // Default to no GST until the bill says otherwise.
+      setB((x) => (x.taxRateId ? x : { ...x, taxRateId: (r.find((t) => Number(t.percentage) === 0) ?? r[0])?.id ?? "" }));
+    }).catch(() => {});
+  }, [txn.txnDate]);
+  const set = (k: keyof Bill) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setB((x) => ({ ...x, [k]: e.target.value }));
+
+  const upload = async (f: File) => {
+    setReading(true);
+    setFile(f.name);
+    try {
+      const fd = new FormData();
+      fd.append("files", f);
+      const res = await fetch("/api/invoices/upload", { method: "POST", body: fd });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Upload failed");
+      const r = body.results?.[0];
+      if (r?.outcome === "duplicate") throw new Error(r.message);
+      if (r?.outcome === "failed") throw new Error(r.message);
+      const v = r?.candidates?.[0]?.fields ?? {};
+      const val = (k: string) => (v[k]?.value as string | null) ?? "";
+      const pct = Number(val("taxPercent"));
+      const rate = rates.find((t) => Number(t.percentage) === pct);
+      setB((x) => ({
+        ...x,
+        uploadId: r?.uploadId ?? null,
+        vendorName: val("supplierName") || x.vendorName,
+        vendorGstin: val("supplierGstin") || x.vendorGstin,
+        number: val("invoiceNumber") || x.number,
+        issueDate: val("invoiceDate") || x.issueDate,
+        amount: parseAmount(val("totalAmount"))?.toFixed(2) ?? x.amount,
+        taxRateId: rate?.id ?? x.taxRateId,
+      }));
+      toast({ tone: "success", title: "Bill read", body: "Check the details below before saving." });
+    } catch (e) {
+      setFile(null);
+      toast({ tone: "error", title: "Could not read the bill", body: (e as Error).message });
+    } finally { setReading(false); }
+  };
+
+  const amt = parseAmount(b.amount);
+  const invalid = !b.vendorName.trim() || !b.number.trim() || !b.issueDate || !amt || amt.lte(0) || !b.taxRateId;
+  return (
+    <div className="space-y-3">
+      <button type="button" onClick={() => input.current?.click()} disabled={reading} className="flex w-full items-center gap-3 rounded-xl border border-dashed border-line px-3 py-3 text-left text-[12.5px] hover:border-brand hover:bg-brand-50/40">
+        <span className="grid size-8 place-items-center rounded-lg bg-brand-50 text-brand">{file ? <FileText className="size-4" /> : <Upload className="size-4" />}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{reading ? "Reading the bill…" : file ? file : "Upload bill"}</span>
+          <span className="block text-muted">{file ? "Attached. Details filled in from the bill; click to replace." : "PDF or photo. Vendor, number, date and amount are filled in for you."}</span>
+        </span>
+        <input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+      </button>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Vendor" required><Input value={b.vendorName} onChange={set("vendorName")} placeholder="Who you paid" /></Field>
+        <Field label="Vendor GSTIN"><Input value={b.vendorGstin} onChange={set("vendorGstin")} placeholder="Optional" className="uppercase" /></Field>
+        <Field label="Bill number" required><Input value={b.number} onChange={set("number")} placeholder="As printed on the bill" /></Field>
+        <Field label="Bill date" required><Input type="date" value={b.issueDate} onChange={set("issueDate")} /></Field>
+        <Field label="Amount (incl. GST)" required hint={`Payment: ${formatINR(txn.amount)}`}><Input value={b.amount} onChange={set("amount")} inputMode="decimal" className="text-right" /></Field>
+        <Field label="GST rate" required><Select value={b.taxRateId} onChange={set("taxRateId")}>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>
+      </div>
+      <Field label="What it was for"><Input value={b.description} onChange={set("description")} placeholder="e.g. Office rent, December" /></Field>
+      <div className="flex justify-end"><Button loading={busy} disabled={invalid || reading} onClick={() => onSubmit({ ...b, amount: amt!.toFixed(2) })}>Save bill and match</Button></div>
     </div>
   );
 }
