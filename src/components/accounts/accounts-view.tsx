@@ -252,7 +252,7 @@ function LedgerTab({ filters }: { filters: { from: string; to: string; partyId?:
         search={{ value: q, onChange: setQ, placeholder: "Search party, invoice, reference" }}
         exportHref={(format) => `/api/export${qs({ report: "ledger", account, format, from: filters.from, to: filters.to, party: filters.partyId })}`}
         empty={<span>No ledger entries in this period.</span>}
-        maxHeight="65vh"
+        maxHeight="fill"
       />
     </Card>
   );

@@ -36,6 +36,7 @@ export interface DataTableProps<T> {
   bulkActions?: (selected: T[], clear: () => void) => React.ReactNode;
   exportHref?: (format: "csv" | "xlsx" | "pdf") => string;
   rowClassName?: (r: T) => string | undefined;
+  /** CSS height cap for the scrolling body, or "fill" to stretch it to the bottom of the window. */
   maxHeight?: string;
 }
 
@@ -67,6 +68,24 @@ export function DataTable<T extends object>(p: DataTableProps<T>) {
     onColumnVisibilityChange: setVisibility,
   });
   React.useEffect(() => setSelection({}), [p.rows]);
+  // "fill": the body grows to the bottom of the window (leaving room for the pagination bar), so tall screens show no empty band.
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [fillHeight, setFillHeight] = React.useState<string | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    if (p.maxHeight !== "fill") return;
+    const measure = () => {
+      const el = scrollRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const footer = p.pagination && p.pagination.total > 0 ? 72 : 0;
+      setFillHeight(`${Math.max(320, window.innerHeight - top - footer - 24)}px`);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const ro = new ResizeObserver(measure);
+    if (scrollRef.current?.parentElement) ro.observe(scrollRef.current.parentElement);
+    return () => { window.removeEventListener("resize", measure); ro.disconnect(); };
+  }, [p.maxHeight, p.pagination]);
 
   const selected = p.rows.filter((r) => selection[p.rowId(r)]);
   const visibleCols = p.columns.filter((c) => visibility[c.id] !== false);
@@ -120,7 +139,7 @@ export function DataTable<T extends object>(p: DataTableProps<T>) {
           {p.bulkActions(selected, () => setSelection({}))}
         </div>
       )}
-      <div className="overflow-auto" style={{ maxHeight: p.maxHeight }}>
+      <div ref={scrollRef} className="overflow-auto" style={{ maxHeight: p.maxHeight === "fill" ? fillHeight : p.maxHeight }}>
         <table className="w-full border-collapse text-[13.5px]">
           <thead className="sticky top-0 z-10 bg-surface">
             <tr className="border-b border-line">

@@ -105,7 +105,7 @@ export function TransactionsView({ banks, mode, canReconcile }: { banks: { id: s
           }
           pagination={{ page, pageSize: 50, total: data?.total ?? 0, onPage: (p) => setParam({ page: String(p) }) }}
           exportHref={(format) => `/api/export${qs({ report: mode === "open" ? "reconciliation" : "bank-transactions", format, ...filters })}`}
-          maxHeight="68vh"
+          maxHeight="fill"
           empty={mode === "open" ? <EmptyState icon={CheckCircle2} title="Everything is reconciled" body="New statement lines that need attention will appear here." /> : <EmptyState icon={Landmark} title="No transactions" body="Upload a bank statement to see transactions." action={<Link href="/bank?tab=upload" className="text-[13px] text-brand hover:underline">Upload statement</Link>} />}
         />
       </Card>

@@ -25,7 +25,7 @@ export function AuditView({ rows }: { rows: Row[] }) {
   return (
     <>
       <Card>
-        <DataTable columns={cols} rows={shown} rowId={(r) => r.id} search={{ value: q, onChange: setQ, placeholder: "Search action, user, reason" }} onRowClick={(r) => setOpenId((x) => (x === r.id ? null : r.id))} maxHeight="70vh" empty={<span>No audit entries.</span>} />
+        <DataTable columns={cols} rows={shown} rowId={(r) => r.id} search={{ value: q, onChange: setQ, placeholder: "Search action, user, reason" }} onRowClick={(r) => setOpenId((x) => (x === r.id ? null : r.id))} maxHeight="fill" empty={<span>No audit entries.</span>} />
       </Card>
       {open && (
         <Card className="mt-4 grid gap-4 p-5 md:grid-cols-2">
