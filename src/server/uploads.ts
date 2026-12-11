@@ -225,8 +225,9 @@ export async function discardUpload(ctx: Ctx, uploadId: string) {
 
 export async function uploadHistoryList(ctx: Ctx, kind: "invoice" | "statement") {
   return ctx.db
-    .select({ id: t.uploadHistory.id, fileName: t.uploadHistory.fileName, outcome: t.uploadHistory.outcome, message: t.uploadHistory.message, relatedInvoiceId: t.uploadHistory.relatedInvoiceId, relatedStatementId: t.uploadHistory.relatedStatementId, createdAt: t.uploadHistory.createdAt, extracted: t.uploadHistory.extracted })
+    .select({ id: t.uploadHistory.id, fileName: t.uploadHistory.fileName, outcome: t.uploadHistory.outcome, message: t.uploadHistory.message, relatedInvoiceId: t.uploadHistory.relatedInvoiceId, relatedStatementId: t.uploadHistory.relatedStatementId, createdAt: t.uploadHistory.createdAt, extracted: t.uploadHistory.extracted, invoiceType: t.invoices.type })
     .from(t.uploadHistory)
+    .leftJoin(t.invoices, eq(t.invoices.id, t.uploadHistory.relatedInvoiceId))
     .where(and(eq(t.uploadHistory.orgId, ctx.orgId), eq(t.uploadHistory.kind, kind), inArray(t.uploadHistory.outcome, ["pending_review", "success", "duplicate", "conflict", "failed"])))
     .orderBy(desc(t.uploadHistory.createdAt))
     .limit(100);

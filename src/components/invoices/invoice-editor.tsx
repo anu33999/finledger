@@ -35,7 +35,8 @@ export const sellerOf = (data: EditorData, f: Pick<EditorInitial, "type" | "sell
 
 const SUPPLY_LABEL = { intra_state: "CGST + SGST", intra_ut: "CGST + UTGST", inter_state: "IGST", export: "Export (IGST)" } as const;
 
-export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revisionOf, layout = "form", hideCancel }: { data: EditorData; initial?: Partial<EditorInitial>; mode?: "create" | "edit" | "revise"; invoiceId?: string; revisionOf?: string; layout?: "form" | "template"; hideCancel?: boolean }) {
+/** `lockType` hides the Sales / Purchase switch (the Bills section always makes purchase bills). */
+export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revisionOf, layout = "form", hideCancel, lockType }: { data: EditorData; initial?: Partial<EditorInitial>; mode?: "create" | "edit" | "revise"; invoiceId?: string; revisionOf?: string; layout?: "form" | "template"; hideCancel?: boolean; lockType?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const activeRates = data.rates.filter((r) => r.active || initial?.lines?.some((l) => l.taxRateId === r.id));
@@ -210,12 +211,12 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
-          {mode === "create" ? (
+          {mode === "create" && !lockType ? (
             <div className="flex">
               <Segmented value={f.type} onChange={(t) => { setPartyText(""); setF((x) => ({ ...x, type: t, partyId: "", number: "" })); }} options={[{ value: "sales", label: "Sales invoice" }, { value: "purchase", label: "Purchase invoice" }]} />
             </div>
           ) : <span>Click any dashed box to edit it. Totals update as you type.</span>}
-          {mode === "create" && <span className="hidden md:inline">Click any dashed box to edit it. Totals update as you type.</span>}
+          {mode === "create" && !lockType && <span className="hidden md:inline">Click any dashed box to edit it. Totals update as you type.</span>}
           <div className="flex items-center gap-3">
           {f.type === "sales" && <SellerPicker data={data} value={f.sellerProfileId ?? ""} onChange={(id) => setF((x) => {
             const next = sellerOf(data, { type: "sales", sellerProfileId: id });
@@ -433,7 +434,7 @@ export function InvoiceEditor({ data, initial, mode = "create", invoiceId, revis
         )}
         <Card className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex">
+            <div className={cn("flex", lockType && "hidden")}>
               <Segmented disabled={mode !== "create"} value={f.type} onChange={(t) => { setPartyText(""); setF((x) => ({ ...x, type: t, partyId: "", number: "" })); }} options={[{ value: "sales", label: "Sales invoice" }, { value: "purchase", label: "Purchase invoice" }]} />
             </div>
             <div className="flex items-center gap-2 text-[12.5px] text-muted">

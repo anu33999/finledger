@@ -24,7 +24,7 @@ type Cand = {
 };
 type Result = { fileName: string; outcome: "pending_review" | "duplicate" | "failed"; uploadId?: string; message: string; existingInvoiceId?: string; candidates?: Cand[] };
 type Rate = { id: string; name: string; percentage: string; category: string };
-type Hist = { id: string; fileName: string; outcome: string; message: string | null; relatedInvoiceId: string | null; createdAt: string; extracted: { candidates?: Cand[]; confirmed?: { index: number }[] } | null };
+type Hist = { id: string; fileName: string; outcome: string; message: string | null; relatedInvoiceId: string | null; invoiceType?: "sales" | "purchase" | null; createdAt: string; extracted: { candidates?: Cand[]; confirmed?: { index: number }[] } | null };
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.csv,.xlsx";
 
@@ -37,7 +37,11 @@ export function InvoiceUpload({ rates, bills }: { rates: Rate[]; bills?: boolean
   const [files, setFiles] = React.useState<Record<string, string>>({});
   const [history, setHistory] = React.useState<Hist[] | null>(null);
   const input = React.useRef<HTMLInputElement>(null);
-  const loadHistory = React.useCallback(() => apiFetch<Hist[]>("/api/invoices/upload").then(setHistory).catch(() => setHistory([])), []);
+  // In Bills, list only uploads that became (or are waiting to become) bills; sales invoice uploads stay in Invoices.
+  const isBill = (h: Hist) => h.invoiceType ? h.invoiceType === "purchase" : h.outcome === "pending_review" ? (h.extracted?.candidates ?? []).some((c) => c.suggestedType !== "sales") : false;
+  const loadHistory = React.useCallback(() => apiFetch<Hist[]>("/api/invoices/upload").then((rows) => setHistory(bills ? rows.filter(isBill) : rows)).catch(() => setHistory([])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bills]);
   React.useEffect(() => { loadHistory(); }, [loadHistory]);
 
   const send = async (list: FileList | File[]) => {

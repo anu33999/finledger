@@ -45,11 +45,11 @@ export default async function BillsPage({ searchParams }: { searchParams: SP }) 
         </Link>
       )}
       {tab === "add" && write ? (
-        <InvoiceEditor data={data} initial={{ type: "purchase" }} layout="template" />
+        <InvoiceEditor data={data} initial={{ type: "purchase" }} layout="template" lockType />
       ) : tab === "upload" && write ? (
         <InvoiceUpload rates={data.rates.filter((r) => r.active)} bills />
       ) : (
-        <InvoiceList parties={data.parties} fy={{ from: period.from, to: period.to }} canWrite={write} only="purchase" />
+        <InvoiceList parties={data.parties.filter((p) => p.kind !== "customer")} fy={{ from: period.from, to: period.to }} canWrite={write} only="purchase" />
       )}
     </div>
   );
