@@ -80,11 +80,12 @@ const signed = (v: Decimal) => `${v.gt(0) ? "+" : v.lt(0) ? "−" : ""}${formatI
 const netTone = (v: Decimal) => (v.gt(0) ? "text-paid" : v.lt(0) ? "text-danger" : "text-ink");
 
 /** Calendar of bank-statement transactions by day, week, month or year: money in green, money out red. */
-export function BankCalendar({ banks, compact }: { banks: { id: string; label: string }[]; compact?: boolean }) {
+export function BankCalendar({ banks, compact, bankId }: { banks: { id: string; label: string }[]; compact?: boolean; /** When set, the parent picks the account and the calendar hides its own menu. */ bankId?: string }) {
   const today = todayISO();
   const [view, setView] = React.useState<View>("month");
   const [cursor, setCursor] = React.useState(today);
-  const [bank, setBank] = React.useState("");
+  const [ownBank, setBank] = React.useState("");
+  const bank = bankId ?? ownBank;
   const [rows, setRows] = React.useState<Txn[] | null>(null);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
@@ -139,10 +140,10 @@ export function BankCalendar({ banks, compact }: { banks: { id: string; label: s
       <button type="button" onClick={() => go(view, today)} className="rounded-full bg-line-soft px-3.5 py-1.5 text-[12.5px] font-semibold text-ink transition-transform hover:-translate-y-px hover:bg-line active:scale-95">Today</button>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <Segmented size="sm" value={view} onChange={(v) => { setView(v); setSelected(null); }} options={VIEWS.map((v) => ({ value: v.id, label: v.label }))} />
-        <select value={bank} onChange={(e) => { setBank(e.target.value); setSelected(null); }} aria-label="Bank account" className="h-8 rounded-full border-0 bg-line-soft px-3 text-[12.5px] font-medium text-ink">
+        {bankId === undefined && <select value={bank} onChange={(e) => { setBank(e.target.value); setSelected(null); }} aria-label="Bank account" className="h-8 rounded-full border-0 bg-line-soft px-3 text-[12.5px] font-medium text-ink">
           <option value="">All accounts</option>
           {banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-        </select>
+        </select>}
         {compact && <Link href="/bank?tab=calendar" className="grid size-7 place-items-center rounded-lg text-muted hover:bg-line-soft hover:text-ink" title="Open full calendar" aria-label="Open full calendar"><Maximize2 className="size-3.5" /></Link>}
       </div>
     </div>

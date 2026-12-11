@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountNumberError, ifscError } from "./banks";
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const amount = z.union([z.string(), z.number()]).transform((v) => String(v).replace(/,/g, "").trim()).refine((v) => /^-?\d+(\.\d+)?$/.test(v), "Enter a valid amount");
@@ -87,13 +88,19 @@ export const bankAccountInput = z.object({
   bankName: z.string().trim().min(1).max(120),
   holderName: z.string().trim().min(1).max(200),
   nickname: z.string().trim().min(1).max(80),
-  accountNumber: z.string().trim().regex(/^\d{6,20}$/, "Account number must be 6–20 digits"),
-  ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Invalid IFSC code"),
+  accountNumber: z.string().trim(),
+  ifsc: z.string().trim().toUpperCase(),
   branch: z.string().trim().max(200).default(""),
   accountType: z.enum(["current", "savings", "overdraft", "cash_credit", "other"]),
   currency: z.string().trim().length(3).default("INR"),
   openingBalance: amount.default("0"),
   openingBalanceDate: dateStr,
+}).superRefine((b, c) => {
+  // IFSC must belong to the chosen bank, and the account number must have that bank's length.
+  const ifsc = ifscError(b.bankName, b.ifsc);
+  if (ifsc) c.addIssue({ code: "custom", path: ["ifsc"], message: ifsc });
+  const acct = accountNumberError(b.bankName, b.accountNumber);
+  if (acct) c.addIssue({ code: "custom", path: ["accountNumber"], message: acct });
 });
 
 export function parseOrThrow<T extends z.ZodTypeAny>(schema: T, data: unknown): z.output<T> {

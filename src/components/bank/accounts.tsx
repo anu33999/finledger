@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { Eye, EyeOff, Landmark, Plus, Upload } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { formatINR } from "@/lib/money";
+import { D, formatINR } from "@/lib/money";
 import { apiFetch } from "@/lib/client";
 import { todayISO } from "@/lib/status";
 import { Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Field, Input, Select, Stagger, staggerItem, useToast } from "../ui";
 import { fmtDate } from "../accounts/accounts-view";
 import { BankCalendar } from "./bank-calendar";
+import { accountNumberError, findBank, GENERIC_LENGTH, ifscError, lengthText } from "@/lib/banks";
 
 type Bank = { id: string; bankName: string; holderName: string; nickname: string; masked: string; ifsc: string; branch: string; accountType: string; currency: string; openingBalance: string; openingBalanceDate: string; totalCredits: string; totalDebits: string; balance: string; unreconciled: number; txnCount: number; lastTxnDate: string | null; lastStatementAt: string | null };
 type Stmt = { id: string; bankAccountId: string; fileName: string; status: string; periodFrom: string | null; periodTo: string | null; importedCount: number; duplicateCount: number; reviewCount: number; failedCount: number; detectedCount: number; importedAt: string | null; validation: { ok?: boolean; checks?: { label: string; ok: boolean; detail: string }[] } | null };
@@ -19,22 +20,43 @@ type Stmt = { id: string; bankAccountId: string; fileName: string; status: strin
 export function BankAccounts({ banks, statements, canWrite }: { banks: Bank[]; statements: Stmt[]; canWrite: boolean }) {
   if (!banks.length)
     return <Card><EmptyState icon={Landmark} title="No bank accounts yet" body="Add the accounts you receive and pay from. Statements, balances and reconciliation are tracked per account." action={canWrite && <ButtonLink href="/bank?tab=add" variant="primary"><Plus className="size-4" /> Add bank account</ButtonLink>} /></Card>;
+  return <BankAccountsBody banks={banks} statements={statements} canWrite={canWrite} />;
+}
+
+function BankAccountsBody({ banks, statements, canWrite }: { banks: Bank[]; statements: Stmt[]; canWrite: boolean }) {
+  const [pick, setPick] = React.useState("");
+  const shown = pick ? banks.filter((b) => b.id === pick) : banks;
+  const total = shown.reduce((n, b) => n.plus(b.balance), D(0));
+  const stmts = pick ? statements.filter((x) => x.bankAccountId === pick) : statements;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2.5">
+          <span className="text-[13px] font-medium text-ink-2">Bank</span>
+          <Select value={pick} onChange={(e) => setPick(e.target.value)} className="min-w-[260px]" aria-label="Choose a bank account">
+            <option value="">All banks ({banks.length})</option>
+            {banks.map((b) => <option key={b.id} value={b.id}>{b.nickname} · {b.bankName} {b.masked}</option>)}
+          </Select>
+        </label>
+        <div className="ml-auto text-right leading-tight">
+          <div className="text-[11.5px] text-muted">{pick ? "Balance" : `Total across ${banks.length} accounts`}</div>
+          <div className={cn("tnum text-[18px] font-semibold", total.isNegative() && "text-overdue")}>{formatINR(total.toFixed(2))}</div>
+        </div>
+      </div>
       <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <Stagger className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
-          {banks.map((b) => <motion.div key={b.id} variants={staggerItem}><BankCard b={b} canWrite={canWrite} /></motion.div>)}
+        <Stagger key={pick || "all"} className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
+          {shown.map((b) => <motion.div key={b.id} variants={staggerItem}><BankCard b={b} canWrite={canWrite} /></motion.div>)}
         </Stagger>
-        <BankCalendar compact banks={banks.map((b) => ({ id: b.id, label: `${b.nickname} ${b.masked}` }))} />
+        <BankCalendar compact bankId={pick} banks={banks.map((b) => ({ id: b.id, label: `${b.nickname} ${b.masked}` }))} />
       </div>
       <Card>
         <CardHeader title="Imported statements" description="Statement-level duplicates are blocked; overlapping periods only add new transactions." />
-        {statements.length === 0 ? <div className="px-5 pb-5 text-[13px] text-muted">No statements imported yet.</div> : (
+        {stmts.length === 0 ? <div className="px-5 pb-5 text-[13px] text-muted">No statements imported yet.</div> : (
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="border-y border-line bg-canvas text-left text-[11.5px] text-muted"><tr><th className="px-5 py-2 font-medium">File</th><th className="px-3 py-2 font-medium">Account</th><th className="px-3 py-2 font-medium">Period</th><th className="px-3 py-2 text-right font-medium">Detected</th><th className="px-3 py-2 text-right font-medium">Imported</th><th className="px-3 py-2 text-right font-medium">Duplicates</th><th className="px-3 py-2 text-right font-medium">Review / failed</th><th className="px-3 py-2 font-medium">Balance check</th><th className="px-5 py-2 font-medium">Status</th></tr></thead>
               <tbody className="divide-y divide-line-soft">
-                {statements.map((s) => (
+                {stmts.map((s) => (
                   <tr key={s.id}>
                     <td className="max-w-[220px] truncate px-5 py-2.5 font-medium">{s.fileName}</td>
                     <td className="px-3 py-2.5">{banks.find((b) => b.id === s.bankAccountId)?.nickname ?? "—"}</td>
@@ -100,15 +122,32 @@ function BankCard({ b, canWrite }: { b: Bank; canWrite: boolean }) {
 export function AddBankForm({ banks }: { banks: string[] }) {
   const router = useRouter();
   const toast = useToast();
-  const [f, setF] = React.useState({ bankName: banks[0], customBank: "", holderName: "", nickname: "", accountNumber: "", confirm: "", ifsc: "", branch: "", accountType: "current", currency: "INR", openingBalance: "0", openingBalanceDate: todayISO() });
+  const [f, setF] = React.useState({ bankName: banks[0], customBank: "", holderName: "", nickname: "", accountNumber: "", confirm: "", ifsc: findBank(banks[0]) ? `${findBank(banks[0])!.code}0` : "", branch: "", accountType: "current", currency: "INR", openingBalance: "0", openingBalanceDate: todayISO() });
   const [err, setErr] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [touched, setTouched] = React.useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const custom = f.bankName.startsWith("Other");
+  const bankLabel = custom ? f.customBank : f.bankName;
+  const info = custom ? undefined : findBank(f.bankName);
+  const maxLen = info ? Math.max(...info.lengths) : GENERIC_LENGTH.max;
   const mismatch = f.confirm && f.confirm !== f.accountNumber;
+  // Show errors once the field looks finished, so people aren't told off mid-typing.
+  const ifscErr = f.ifsc.length >= 11 || (f.ifsc.length >= 4 && info && !f.ifsc.startsWith(info.code.slice(0, f.ifsc.length))) ? ifscError(bankLabel, f.ifsc) : null;
+  const acctErr = f.accountNumber && (f.accountNumber.length >= maxLen || touched) ? accountNumberError(bankLabel, f.accountNumber) : null;
+  const pickBank = (name: string) => {
+    const next = findBank(name);
+    const prev = findBank(f.bankName);
+    // Start the IFSC with the bank's code if it's empty or still shows the previous bank's code.
+    const ifsc = next && (!f.ifsc || (prev && f.ifsc.startsWith(prev.code))) ? `${next.code}0` : f.ifsc;
+    const maxN = next ? Math.max(...next.lengths) : GENERIC_LENGTH.max;
+    setF({ ...f, bankName: name, ifsc, accountNumber: f.accountNumber.slice(0, maxN), confirm: f.confirm.slice(0, maxN) });
+  };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mismatch) return setErr("Account numbers do not match");
+    const pre = ifscError(bankLabel, f.ifsc) ?? accountNumberError(bankLabel, f.accountNumber);
+    if (pre) { setTouched(true); return setErr(pre); }
     setBusy(true);
     setErr(null);
     try {
@@ -123,13 +162,17 @@ export function AddBankForm({ banks }: { banks: string[] }) {
       <Card className="max-w-3xl p-6">
         <div className="mb-5 rounded-xl bg-canvas px-4 py-3 text-[12.5px] text-muted">FinLedger never asks for net-banking usernames, passwords, PINs or OTPs. Transactions come only from statements you upload. Account numbers are encrypted and shown masked.</div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Bank" required><Select value={f.bankName} onChange={set("bankName")}>{banks.map((b) => <option key={b}>{b}</option>)}</Select></Field>
+          <Field label="Bank" required><Select value={f.bankName} onChange={(e) => pickBank(e.target.value)}>{banks.map((b) => <option key={b}>{b}</option>)}</Select></Field>
           {custom ? <Field label="Bank name" required><Input value={f.customBank} onChange={set("customBank")} required /></Field> : <Field label="Branch"><Input value={f.branch} onChange={set("branch")} /></Field>}
           <Field label="Account holder name" required><Input value={f.holderName} onChange={set("holderName")} required /></Field>
           <Field label="Nickname" hint="Shown across the app, e.g. “HDFC Current”"><Input value={f.nickname} onChange={set("nickname")} /></Field>
-          <Field label="Account number" required><Input value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value.replace(/\D/g, "") })} inputMode="numeric" autoComplete="off" required /></Field>
-          <Field label="Confirm account number" required error={mismatch ? "Does not match" : null}><Input value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value.replace(/\D/g, "") })} inputMode="numeric" autoComplete="off" onPaste={(e) => e.preventDefault()} required /></Field>
-          <Field label="IFSC code" required><Input value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value.toUpperCase() })} maxLength={11} required className="uppercase" /></Field>
+          <Field label="Account number" required error={acctErr} hint={acctErr ? undefined : info ? `${info.name}: ${lengthText(info)}` : `${GENERIC_LENGTH.min}–${GENERIC_LENGTH.max} digits`}>
+            <Input value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value.replace(/\D/g, "").slice(0, maxLen) })} onBlur={() => setTouched(true)} maxLength={maxLen} inputMode="numeric" autoComplete="off" required aria-invalid={!!acctErr} />
+          </Field>
+          <Field label="Confirm account number" required error={mismatch ? "Does not match" : null}><Input value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value.replace(/\D/g, "").slice(0, maxLen) })} maxLength={maxLen} inputMode="numeric" autoComplete="off" onPaste={(e) => e.preventDefault()} required /></Field>
+          <Field label="IFSC code" required error={ifscErr} hint={ifscErr ? undefined : info ? `${info.name} codes start with ${info.code}0` : "11 characters, e.g. ABCD0123456"}>
+            <Input value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })} maxLength={11} required className="uppercase" aria-invalid={!!ifscErr} />
+          </Field>
           {custom && <Field label="Branch"><Input value={f.branch} onChange={set("branch")} /></Field>}
           <Field label="Account type"><Select value={f.accountType} onChange={set("accountType")}><option value="current">Current</option><option value="savings">Savings</option><option value="overdraft">Overdraft</option><option value="cash_credit">Cash credit</option><option value="other">Other</option></Select></Field>
           <Field label="Currency"><Input value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} maxLength={3} /></Field>
@@ -137,7 +180,7 @@ export function AddBankForm({ banks }: { banks: string[] }) {
           <Field label="Opening balance date"><Input type="date" value={f.openingBalanceDate} onChange={set("openingBalanceDate")} /></Field>
         </div>
         {err && <div className="mt-4 rounded-xl bg-danger-bg px-3 py-2 text-[13px] text-danger">{err}</div>}
-        <div className="mt-6 flex justify-end gap-2"><ButtonLink href="/bank" variant="ghost">Cancel</ButtonLink><Button type="submit" variant="primary" loading={busy}>Add bank account</Button></div>
+        <div className="mt-6 flex justify-end gap-2"><ButtonLink href="/bank" variant="ghost">Cancel</ButtonLink><Button type="submit" variant="primary" loading={busy} disabled={!!ifscErr || !!acctErr || !!mismatch}>Add bank account</Button></div>
       </Card>
     </form>
   );

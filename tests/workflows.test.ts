@@ -242,7 +242,7 @@ describe("bank statements", () => {
 
   it("asks for column mapping on unknown formats", async () => {
     const { ctx } = await setup();
-    const bank = await createBankAccount(ctx, { bankName: "Federal Bank", holderName: "K", nickname: "Fed", accountNumber: "99887766554", ifsc: "FDRL0001234", accountType: "current", openingBalanceDate: "2026-11-30" });
+    const bank = await createBankAccount(ctx, { bankName: "Federal Bank", holderName: "K", nickname: "Fed", accountNumber: "99887766554433", ifsc: "FDRL0001234", accountType: "current", openingBalanceDate: "2026-11-30" });
     const st = await stageStatement(ctx, bank.id, { name: "odd.csv", data: csv([["When", "What", "Money In", "Money Out", "Left"], ["01/12/2026", "Client X", "1000", "", "1000"]]) });
     expect(st.status).toBe("needs_mapping");
     const mapped = await remapStatement(ctx, (st as { statementId: string }).statementId, { headerRow: 0, columns: ["date", "description", "credit", "debit", "balance"] });

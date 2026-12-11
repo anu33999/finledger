@@ -1,3 +1,4 @@
+import { BANKS, OTHER_BANK } from "@/lib/banks";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Executor } from "@/db/client";
 import * as t from "@/db/schema";
@@ -12,10 +13,7 @@ import { pdfLines, readTable } from "./extract/text";
 import { applyMapping, guessMapping, parsePdfStatement, withOccurrences, type ColumnMapping, type ParsedTxn, type StatementParse } from "./extract/statement";
 import { autoReconcile } from "./recon";
 
-export const INDIAN_BANKS = [
-  "State Bank of India", "HDFC Bank", "ICICI Bank", "Axis Bank", "Kotak Mahindra Bank", "Bank of Baroda", "Punjab National Bank",
-  "IDFC FIRST Bank", "IndusInd Bank", "Yes Bank", "Canara Bank", "Union Bank of India", "Federal Bank", "Other / Custom Bank",
-];
+export const INDIAN_BANKS = [...BANKS.map((b) => b.name), OTHER_BANK];
 
 export async function createBankAccount(ctx: Ctx, raw: unknown) {
   requirePerm(ctx, "bank.write");
