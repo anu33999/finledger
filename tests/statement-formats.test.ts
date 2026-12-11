@@ -95,3 +95,33 @@ describe("bank statement layouts: PDF text", () => {
     expect(p.txns.map((t) => [t.direction, t.runningBalance])).toEqual([["credit", "2000.00"], ["debit", "-1000.00"]]);
   });
 });
+
+describe("column headers of more banks are recognised", () => {
+  it.each([
+    ["PNB", ["Transaction Date", "Cheque Number", "Withdrawal", "Deposit", "Balance", "Narration"]],
+    ["Canara", ["Txn Date", "Value Date", "Cheque No.", "Description", "Branch Code", "Debit", "Credit", "Balance"]],
+    ["Union Bank", ["Tran Id", "Tran Date", "Remarks", "Amount (Rs.)", "Balance (Rs.)"]],
+    ["Bank of India", ["Sl No", "Txn Date", "Description", "Cheque No", "Withdrawal (in Rs.)", "Deposits (in Rs.)", "Balance (in Rs.)"]],
+    ["IDFC FIRST", ["Transaction Date", "Value Date", "Particulars", "Cheque No.", "Debit", "Credit", "Balance"]],
+    ["Yes Bank", ["Transaction Date", "Value Date", "Description", "Reference No", "Withdrawals", "Deposits", "Running Balance"]],
+    ["Central Bank", ["Post Date", "Value Date", "Branch Code", "Cheque Number", "Account Description", "Debit", "Credit", "Balance"]],
+    ["Indian Bank", ["Date", "Transaction Details", "Debits", "Credits", "Balance"]],
+    ["IOB", ["DATE", "VALUE DATE", "CHQ NO", "NARRATION", "COD", "DEBIT", "CREDIT", "BALANCE"]],
+    ["UCO", ["Date", "Particulars", "Chq No.", "Withdrawals", "Deposits", "Balance"]],
+    ["AU Small Finance", ["Transaction Date", "Value Date", "Description/Narration", "Chq./Ref. No.", "Debit (₹)", "Credit (₹)", "Balance (₹)"]],
+    ["RBL", ["Transaction Date", "Transaction Details", "Cheque ID", "Value Date", "Withdrawal Amt", "Deposit Amt", "Balance"]],
+    ["IDBI", ["Txn Date", "Value Date", "Description", "Cheque No", "CR/DR", "CCY", "Amount (INR)", "Balance (INR)"]],
+    ["Bank of Maharashtra", ["Sr No", "Date", "Particulars", "Cheque/Reference No", "Debit", "Credit", "Balance", "Channel"]],
+    ["South Indian", ["Date", "Particulars", "Ref/Chq No", "Withdrawals", "Deposits", "Balance"]],
+    ["Standard Chartered", ["Date", "Value Date", "Description", "Cheque", "Deposit", "Withdrawal", "Balance"]],
+    ["HSBC / Citi", ["Date", "Transaction Details", "Withdrawals", "Deposits", "Balance"]],
+  ])("%s", (_b, header) => {
+    const m = guessMapping([header as string[], ["01/11/2025", "x", "1", "100.00", "1000.00", "", "", ""]]);
+    expect(m).not.toBeNull();
+    const c = m!.columns;
+    expect(c).toContain("date");
+    expect(c).toContain("description");
+    expect(c).toContain("balance");
+    expect((c.includes("debit") && c.includes("credit")) || c.includes("amount")).toBe(true);
+  });
+});
