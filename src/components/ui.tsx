@@ -195,7 +195,7 @@ const STATUS_STYLE: Record<string, { cls: string; icon: React.ElementType; label
   reconciled: { cls: "bg-paid-bg text-paid", icon: CheckCircle2, label: "Reconciled" },
   partial: { cls: "bg-partial-bg text-partial", icon: Circle, label: "Partly reconciled" },
   unreconciled: { cls: "bg-pending-bg text-pending", icon: Clock, label: "Unreconciled" },
-  excluded: { cls: "bg-line-soft text-muted", icon: Circle, label: "Excluded" },
+  excluded: { cls: "bg-line-soft text-muted", icon: Circle, label: "Not business" },
 };
 
 /** Status badge: colour plus icon plus text — never colour alone. */

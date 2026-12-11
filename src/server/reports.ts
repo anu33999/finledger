@@ -52,6 +52,8 @@ export async function accountsSummary(db: Executor, orgId: string, f: ReportFilt
   if (f.bankAccountId) bankConds.push(eq(t.bankTransactions.bankAccountId, f.bankAccountId));
   // Internal transfers move money between own accounts; they are excluded so they do not inflate inflow/outflow.
   bankConds.push(sql`${t.bankTransactions.category} <> 'internal_transfer'`);
+  // Lines marked "Not business" (personal spends) stay in the bank balance but not in business inflow/outflow.
+  bankConds.push(sql`${t.bankTransactions.reconStatus} <> 'excluded'`);
   const [bank] = await db
     .select({
       credited: sql<string>`coalesce(sum(case when ${t.bankTransactions.direction}='credit' then ${t.bankTransactions.amount} end),0)`,
@@ -105,7 +107,7 @@ const monthEnd = (ym: string) => {
 
 export async function accountsCharts(db: Executor, orgId: string, f: ReportFilters) {
   const ms = months(f.from, f.to > todayISO() ? todayISO() : f.to);
-  const bankConds: SQL[] = [eq(t.bankTransactions.orgId, orgId), sql`${t.bankTransactions.txnDate} between ${f.from} and ${f.to}`, sql`${t.bankTransactions.category} <> 'internal_transfer'`];
+  const bankConds: SQL[] = [eq(t.bankTransactions.orgId, orgId), sql`${t.bankTransactions.txnDate} between ${f.from} and ${f.to}`, sql`${t.bankTransactions.category} <> 'internal_transfer'`, sql`${t.bankTransactions.reconStatus} <> 'excluded'`];
   if (f.bankAccountId) bankConds.push(eq(t.bankTransactions.bankAccountId, f.bankAccountId));
   const bank = await db
     .select({ m: sql<string>`to_char(${t.bankTransactions.txnDate}, 'YYYY-MM')`, dir: t.bankTransactions.direction, s: sql<string>`sum(${t.bankTransactions.amount})` })

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, Landmark, Search, Sparkles, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Ban, CheckCircle2, Landmark, Search, Sparkles, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { D, formatINR, parseAmount } from "@/lib/money";
 import { apiFetch, qs } from "@/lib/client";
@@ -25,6 +25,7 @@ export function TransactionsView({ banks, mode, canReconcile }: { banks: { id: s
   const [q, setQ] = React.useState(sp.get("q") ?? "");
   const [open, setOpen] = React.useState<string | null>(sp.get("txn"));
   const [reload, setReload] = React.useState(0);
+  const toast = useToast();
   const page = Number(sp.get("page") ?? 1);
   const status = mode === "open" ? sp.get("status") ?? "open" : sp.get("status") ?? undefined;
   const setParam = React.useCallback((o: Record<string, string | undefined>) => {
@@ -68,6 +69,26 @@ export function TransactionsView({ banks, mode, canReconcile }: { banks: { id: s
           loading={!data && !err}
           error={err}
           onRowClick={(r) => { setOpen(r.id); }}
+          selectable={canReconcile}
+          bulkActions={(sel, clear) => {
+            const mark = sel.filter((r) => r.reconStatus === "unreconciled");
+            const undo = sel.filter((r) => r.reconStatus === "excluded");
+            const go = async (ids: string[], on: boolean) => {
+              try {
+                const res = await apiFetch<{ changed: number }>("/api/bank/transactions/not-business", { method: "POST", json: { ids, on } });
+                toast({ tone: "success", title: on ? `${res.changed} marked not business` : `${res.changed} moved back to unreconciled` });
+                clear();
+                setReload((x) => x + 1);
+              } catch (e) { toast({ tone: "error", title: "Could not update", body: (e as Error).message }); }
+            };
+            return (
+              <>
+                {mark.length > 0 && <Button size="sm" variant="secondary" onClick={() => go(mark.map((r) => r.id), true)}><Ban className="size-3.5" />Not business ({mark.length})</Button>}
+                {undo.length > 0 && <Button size="sm" variant="ghost" onClick={() => go(undo.map((r) => r.id), false)}><Undo2 className="size-3.5" />Undo not business ({undo.length})</Button>}
+                {!mark.length && !undo.length && <span className="text-[12px] text-muted">Only unreconciled lines can be marked not business</span>}
+              </>
+            );
+          }}
           rowClassName={(r) => cn(r.direction === "credit" ? "bg-paid-bg/70 hover:bg-paid-bg shadow-[inset_4px_0_0_var(--color-paid)]" : "bg-danger-bg/80 hover:bg-danger-bg shadow-[inset_4px_0_0_var(--color-danger)]", r.id === open && "outline-2 -outline-offset-2 outline-ink")}
           search={{ value: q, onChange: setQ, placeholder: "Narration, UTR, reference or amount" }}
           filters={
@@ -76,7 +97,7 @@ export function TransactionsView({ banks, mode, canReconcile }: { banks: { id: s
               filters={[
                 { key: "bank", label: "Account", options: banks.map((b) => ({ value: b.id, label: b.label })) },
                 { key: "dir", label: "Direction", options: [{ value: "credit", label: "Credits" }, { value: "debit", label: "Debits" }] },
-                ...(mode === "all" ? [{ key: "status", label: "Status", options: [{ value: "unreconciled", label: "Unreconciled" }, { value: "partial", label: "Partially reconciled" }, { value: "reconciled", label: "Reconciled" }, { value: "open", label: "Open (unreconciled + partial)" }] }] : []),
+                ...(mode === "all" ? [{ key: "status", label: "Status", options: [{ value: "unreconciled", label: "Unreconciled" }, { value: "partial", label: "Partially reconciled" }, { value: "reconciled", label: "Reconciled" }, { value: "excluded", label: "Not business" }, { value: "open", label: "Open (unreconciled + partial)" }] }] : []),
                 { key: "from", label: "From", kind: "date" as const },
                 { key: "to", label: "To", kind: "date" as const },
               ]}
@@ -148,7 +169,7 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
             </div>
           )}
 
-          {canReconcile && remaining.gt(0) && (
+          {canReconcile && remaining.gt(0) && t.reconStatus !== "excluded" && (
             <div>
               <div className="mb-3 flex gap-1 rounded-xl bg-canvas p-1 text-[12.5px]">
                 {([["suggested", `Suggested (${d.candidates.length})`], ["manual", credit ? "Match invoices" : "Match bills"], ["other", "Other"]] as const).map(([k, l]) => (
@@ -189,7 +210,22 @@ function ReconSheet({ id, onClose, banks, canReconcile, onChanged }: { id: strin
               </AnimatePresence>
             </div>
           )}
-          {remaining.lte(0) && <div className="flex items-center gap-2 rounded-xl bg-paid-bg px-3 py-2.5 text-[13px] text-paid"><CheckCircle2 className="size-4" /> Fully reconciled</div>}
+          {canReconcile && (t.reconStatus === "unreconciled" || t.reconStatus === "excluded") && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-[12.5px]">
+              <span className="text-muted">{t.reconStatus === "excluded" ? "Marked not business. It stays in the bank balance but is left out of business totals." : "Personal spend or own savings? Take it out of reconciliation and business totals."}</span>
+              <Button size="sm" variant={t.reconStatus === "excluded" ? "ghost" : "secondary"} loading={busy === "nb"}onClick={async () => {
+                setBusy("nb");
+                try {
+                  const on = t.reconStatus !== "excluded";
+                  await apiFetch("/api/bank/transactions/not-business", { method: "POST", json: { ids: [t.id], on } });
+                  toast({ tone: "success", title: on ? "Marked not business" : "Moved back to unreconciled" });
+                  onChanged();
+                  load();
+                } catch (e) { toast({ tone: "error", title: "Could not update", body: (e as Error).message }); } finally { setBusy(null); }
+              }}>{t.reconStatus === "excluded" ? <><Undo2 className="size-3.5" />Undo</> : <><Ban className="size-3.5" />Not business</>}</Button>
+            </div>
+          )}
+          {remaining.lte(0) && t.reconStatus !== "excluded" && <div className="flex items-center gap-2 rounded-xl bg-paid-bg px-3 py-2.5 text-[13px] text-paid"><CheckCircle2 className="size-4" /> Fully reconciled</div>}
         </div>
       )}
     </Sheet>

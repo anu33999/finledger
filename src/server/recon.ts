@@ -431,3 +431,30 @@ export async function autoReconcile(ctx: Ctx, txnIds: string[]) {
   if (open > 0) await notify(ctx.db, ctx.orgId, { kind: "unmatched", severity: "info", title: `${open} bank transaction${open > 1 ? "s" : ""} need matching`, link: "/bank?tab=reconciliation" });
   return { reconciled, suggested };
 }
+
+/**
+ * Mark bank lines as not business (personal spends, own savings) so they leave the reconciliation queue
+ * and business cash-flow totals. Only lines with nothing matched can be marked; undo puts them back.
+ */
+export async function setNotBusiness(ctx: Ctx, ids: string[], on: boolean) {
+  requirePerm(ctx, "reconcile");
+  const unique = [...new Set(ids)].slice(0, 1000);
+  if (!unique.length) throw badRequest("No transactions selected");
+  return ctx.db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: t.bankTransactions.id, status: t.bankTransactions.reconStatus })
+      .from(t.bankTransactions)
+      .where(and(eq(t.bankTransactions.orgId, ctx.orgId), inArray(t.bankTransactions.id, unique)))
+      .for("update");
+    const from = on ? "unreconciled" : "excluded";
+    const change = rows.filter((r) => r.status === from).map((r) => r.id);
+    if (change.length) {
+      await tx
+        .update(t.bankTransactions)
+        .set(on ? { reconStatus: "excluded", excludedReason: "Not business" } : { reconStatus: "unreconciled", excludedReason: null })
+        .where(and(eq(t.bankTransactions.orgId, ctx.orgId), inArray(t.bankTransactions.id, change)));
+      await audit(tx, ctx, on ? "bank.not_business" : "bank.not_business_undo", "bank_transaction", change.length === 1 ? change[0] : null, { after: { ids: change } });
+    }
+    return { changed: change.length, skipped: rows.length - change.length };
+  });
+}
