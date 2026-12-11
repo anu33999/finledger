@@ -179,7 +179,8 @@ function PreviewPanel({ p, include, setInclude, busy, onImport, onDiscard, error
         <div className="rounded-xl bg-line-soft px-3 py-2 text-[12px]"><div className="text-muted">Credits / debits</div><div className="tnum font-medium text-paid">{formatINR(p.summary.credits, { compact: true })}</div><div className="tnum font-medium text-danger">{formatINR(p.summary.debits, { compact: true })}</div></div>
       </div>
       <div className="mt-4 space-y-1.5 px-5">
-        {p.checks.map((c) => (
+        {/* Only problems are shown; passing checks stay out of the way. */}
+        {p.checks.filter((c) => !c.ok).map((c) => (
           <div key={c.label} className={cn("flex items-center gap-2 rounded-xl px-3 py-2 text-[12.5px]", c.ok ? "bg-paid-bg" : "bg-danger-bg")}>
             {c.ok ? <CheckCircle2 className="size-4 text-paid" /> : <AlertTriangle className="size-4 text-danger" />}
             <span className="font-medium">{c.label}</span><span className="text-muted">{c.detail}</span>
