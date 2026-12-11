@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, ChevronsLeft, ChevronsRight, FileText, Landmark, LayoutDashboard, LogOut, Menu, Percent, ScrollText, Search, Settings, X } from "lucide-react";
+import { Bell, ChevronsLeft, ChevronsRight, FileText, Landmark, Receipt, LayoutDashboard, LogOut, Menu, Percent, ScrollText, Search, Settings, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { apiFetch } from "@/lib/client";
 import { ToastProvider } from "./ui";
@@ -13,6 +13,7 @@ import { CommandSearch } from "./command-search";
 const NAV = [
   { href: "/accounts", label: "Accounts", icon: LayoutDashboard },
   { href: "/invoices", label: "Invoices", icon: FileText },
+  { href: "/bills", label: "Bills", icon: Receipt },
   { href: "/bank", label: "Bank", icon: Landmark },
   { href: "/gst", label: "GST", icon: Percent },
 ];
@@ -21,6 +22,7 @@ const NAV = [
 const PAGE_TITLES: { prefix: string; title: string; sub: string }[] = [
   { prefix: "/accounts", title: "Accounts", sub: "Overview, ledger and journal" },
   { prefix: "/invoices", title: "Invoices", sub: "Sales and purchase invoices" },
+  { prefix: "/bills", title: "Bills", sub: "Vendor bills for payments made" },
   { prefix: "/bank", title: "Bank", sub: "Accounts, statements and reconciliation" },
   { prefix: "/gst", title: "GST", sub: "Tax summary, rates and reports" },
   { prefix: "/settings", title: "Settings", sub: "Business profile, team and preferences" },

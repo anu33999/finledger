@@ -25,7 +25,9 @@ const STATUS_OPTS = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-export function InvoiceList({ parties, canWrite }: { parties: { id: string; name: string }[]; fy: { from: string; to: string }; canWrite: boolean }) {
+/** `only="purchase"` shows bills only (the Bills section); no type filter or type column then. */
+export function InvoiceList({ parties, canWrite, only }: { parties: { id: string; name: string }[]; fy: { from: string; to: string }; canWrite: boolean; only?: "sales" | "purchase" }) {
+  const bills = only === "purchase";
   const sp = useSearchParams();
   const router = useRouter();
   const path = usePathname();
@@ -35,7 +37,7 @@ export function InvoiceList({ parties, canWrite }: { parties: { id: string; name
   const [q, setQ] = React.useState(sp.get("q") ?? "");
   const [reload, setReload] = React.useState(0);
   const params = {
-    type: sp.get("type") ?? undefined,
+    type: only ?? sp.get("type") ?? undefined,
     status: sp.get("status") ?? undefined,
     party: sp.get("party") ?? undefined,
     from: sp.get("from") ?? undefined,
@@ -63,10 +65,10 @@ export function InvoiceList({ parties, canWrite }: { parties: { id: string; name
   }, [key, reload]);
 
   const cols: Col<InvRow>[] = [
-    { id: "number", header: "Invoice", sortKey: "number", cell: (r) => <Link href={`/invoices/${r.id}`} className="font-medium text-ink hover:text-brand" onClick={(e) => e.stopPropagation()}>{r.number ?? <span className="text-faint italic">Draft</span>}</Link> },
-    { id: "party", header: "Customer / vendor", sortKey: "party", cell: (r) => r.partyName },
-    { id: "type", header: "Type", hideable: true, cell: (r) => <TypeBadge type={r.type} /> },
-    { id: "issue", header: "Issued", sortKey: "issueDate", cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.issueDate)}</span> },
+    { id: "number", header: bills ? "Bill" : "Invoice", sortKey: "number", cell: (r) => <Link href={`/invoices/${r.id}`} className="font-medium text-ink hover:text-brand" onClick={(e) => e.stopPropagation()}>{r.number ?? <span className="text-faint italic">Draft</span>}</Link> },
+    { id: "party", header: bills ? "Vendor" : "Customer / vendor", sortKey: "party", cell: (r) => r.partyName },
+    ...(only ? [] : [{ id: "type", header: "Type", hideable: true, cell: (r: InvRow) => <TypeBadge type={r.type} /> }]),
+    { id: "issue", header: bills ? "Bill date" : "Issued", sortKey: "issueDate", cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.issueDate)}</span> },
     { id: "due", header: "Due", sortKey: "dueDate", hideable: true, cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.dueDate)}</span> },
     { id: "taxable", header: "Taxable", align: "right", hideable: true, defaultHidden: true, cell: (r) => <span className="tnum">{formatINR(r.taxableTotal)}</span> },
     { id: "gst", header: "GST", align: "right", hideable: true, cell: (r) => <span className="tnum text-muted">{formatINR(r.taxTotal)}</span> },
@@ -76,7 +78,7 @@ export function InvoiceList({ parties, canWrite }: { parties: { id: string; name
     { id: "source", header: "Source", hideable: true, defaultHidden: true, cell: (r) => <span className="text-muted capitalize">{r.source}</span> },
   ];
 
-  const filtered = !!(params.type || params.status || params.party || params.from || params.to || sp.get("q"));
+  const filtered = !!((!only && params.type) || params.status || params.party || params.from || params.to || sp.get("q"));
   return (
     <Card>
       <DataTable
@@ -91,9 +93,9 @@ export function InvoiceList({ parties, canWrite }: { parties: { id: string; name
         filters={
           <FilterBar
             filters={[
-              { key: "type", label: "Type", options: [{ value: "sales", label: "Sales" }, { value: "purchase", label: "Purchase" }] },
+              ...(only ? [] : [{ key: "type", label: "Type", options: [{ value: "sales", label: "Sales" }, { value: "purchase", label: "Purchase" }] }]),
               { key: "status", label: "Status", options: STATUS_OPTS },
-              { key: "party", label: "Party", options: parties.map((p) => ({ value: p.id, label: p.name })) },
+              { key: "party", label: bills ? "Vendor" : "Party", options: parties.map((p) => ({ value: p.id, label: p.name })) },
               { key: "from", label: "From", kind: "date" },
               { key: "to", label: "To", kind: "date" },
             ]}

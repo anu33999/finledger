@@ -28,7 +28,8 @@ type Hist = { id: string; fileName: string; outcome: string; message: string | n
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.csv,.xlsx";
 
-export function InvoiceUpload({ rates }: { rates: Rate[] }) {
+/** `bills` = the Bills section: wording says bills and every file is saved as a purchase (vendor) bill. */
+export function InvoiceUpload({ rates, bills }: { rates: Rate[]; bills?: boolean }) {
   const toast = useToast();
   const [drag, setDrag] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -48,7 +49,8 @@ export function InvoiceUpload({ rates }: { rates: Rate[] }) {
     setFiles((x) => ({ ...x, ...Object.fromEntries(arr.map((f) => [f.name.replace(/[^\w.\- ()]/g, "_"), URL.createObjectURL(f)])) }));
     try {
       const r = await apiFetch<{ results: Result[] }>("/api/invoices/upload", { method: "POST", body: fd });
-      setResults((x) => [...r.results, ...x]);
+      const results = bills ? r.results.map((x) => ({ ...x, candidates: x.candidates?.map((c) => ({ ...c, suggestedType: "purchase" as const })) })) : r.results;
+      setResults((x) => [...results, ...x]);
       const dups = r.results.filter((x) => x.outcome === "duplicate").length;
       const failed = r.results.filter((x) => x.outcome === "failed").length;
       toast({ tone: failed ? "warning" : "success", title: `${r.results.length} file${r.results.length > 1 ? "s" : ""} processed`, body: [dups && `${dups} duplicate skipped`, failed && `${failed} failed`].filter(Boolean).join(" · ") || "Review the extracted details below." });
@@ -73,12 +75,12 @@ export function InvoiceUpload({ rates }: { rates: Rate[] }) {
         className={cn("relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors", drag ? "border-brand bg-brand-50/60" : "border-line bg-surface")}
       >
         {busy ? <Loader2 className="size-8 animate-spin text-brand" /> : <UploadCloud className={cn("size-8", drag ? "text-brand" : "text-faint")} />}
-        <div className="mt-3 text-[14px] font-medium">{busy ? "Reading files…" : "Drop invoices here"}</div>
+        <div className="mt-3 text-[14px] font-medium">{busy ? "Reading files…" : bills ? "Drop bills here" : "Drop invoices here"}</div>
         <div className="mt-1 text-[12.5px] text-muted">PDF, JPG, PNG, CSV or XLSX · several files at once · originals are kept</div>
         <Button variant="secondary" className="mt-4" onClick={() => input.current?.click()} disabled={busy}><FileUp className="size-4" /> Choose files</Button>
         <input ref={input} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => e.target.files && send(e.target.files)} />
         <div className="mt-4 max-w-xl text-[11.5px] text-faint">
-          Nothing is saved until you confirm. Each file is checked against earlier uploads (file fingerprint), invoice number, party, date and amount, so the same invoice cannot be recorded twice.
+          Nothing is saved until you confirm. Each file is checked against earlier uploads (file fingerprint), invoice number, party, date and amount, so the same {bills ? "bill" : "invoice"} cannot be recorded twice.
         </div>
       </motion.div>
 
